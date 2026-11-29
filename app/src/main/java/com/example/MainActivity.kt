@@ -309,21 +309,7 @@ class MainActivity : ComponentActivity() {
                 confirmButton = {
                     Button(
                         onClick = {
-                            if (hasIndusStore) {
-                                UpdateChecker.openInIndusAppstore(this@MainActivity)
-                            } else if (update.downloadUrl.endsWith(".apk")) {
-                                Toast.makeText(this@MainActivity, "Downloading update...", Toast.LENGTH_SHORT).show()
-                                UpdateChecker.downloadAndInstallApk(
-                                    context = this@MainActivity,
-                                    downloadUrl = update.downloadUrl,
-                                    onProgress = {},
-                                    onError = { err ->
-                                        Toast.makeText(this@MainActivity, err, Toast.LENGTH_LONG).show()
-                                    }
-                                )
-                            } else {
-                                UpdateChecker.openInIndusAppstore(this@MainActivity)
-                            }
+                            UpdateChecker.openInIndusAppstore(this@MainActivity)
                             availableUpdate = null
                         }
                     ) {

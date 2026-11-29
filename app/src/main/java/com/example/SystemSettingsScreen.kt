@@ -692,19 +692,9 @@ fun ShortsBlockerSystemSettingsScreen(
                 updateInfo = updateInfo,
                 onNavigateBack = { showUpdateDialog = null },
                 onDownload = {
-                    downloadError = null
-                    downloadProgress = 0
-                    UpdateChecker.downloadAndInstallApk(
-                        context = context,
-                        downloadUrl = updateInfo.downloadUrl,
-                        onProgress = { progress ->
-                            downloadProgress = progress
-                        },
-                        onError = { err ->
-                            downloadProgress = null
-                            downloadError = err
-                        }
-                    )
+                    if (!UpdateChecker.openInIndusAppstore(context)) {
+                        Toast.makeText(context, "Could not open Indus Appstore", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 downloadProgress = downloadProgress,
                 downloadError = downloadError
@@ -1740,51 +1730,19 @@ fun UpdateDetailsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (downloadProgress != null) {
-                        Text(
-                            text = if (downloadProgress == 100) "Download complete. Starting install..." else "Downloading: $downloadProgress%",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                        LinearProgressIndicator(
-                            progress = { downloadProgress / 100f },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    } else if (hasIndusStore) {
-                        Button(
-                            onClick = {
-                                if (!UpdateChecker.openInIndusAppstore(context)) {
-                                    Toast.makeText(context, "Could not open Indus Appstore", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth().height(50.dp),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Update on Indus Appstore", fontWeight = FontWeight.Bold)
-                        }
-                        if (updateInfo.downloadUrl.endsWith(".apk")) {
-                            OutlinedButton(
-                                onClick = onDownload,
-                                modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth().height(46.dp),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("Download APK Directly", fontWeight = FontWeight.SemiBold)
+                    Button(
+                        onClick = {
+                            if (!UpdateChecker.openInIndusAppstore(context)) {
+                                Toast.makeText(context, "Could not open Indus Appstore", Toast.LENGTH_SHORT).show()
                             }
-                        }
-                    } else {
-                        Button(
-                            onClick = onDownload,
-                            modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth().height(50.dp),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Download & Install", fontWeight = FontWeight.Bold)
-                        }
-                        TextButton(
-                            onClick = { UpdateChecker.openInIndusAppstore(context) }
-                        ) {
-                            Text("Open on Indus Appstore", fontWeight = FontWeight.SemiBold)
-                        }
+                        },
+                        modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = if (hasIndusStore) "Update on Indus Appstore" else "Open Indus Appstore",
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

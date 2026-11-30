@@ -66,6 +66,30 @@ class ShortsBlockerService : AccessibilityService() {
 
     private fun effectiveCooldownMs(): Long = if (lastGraceMs > 0L) lastGraceMs else baseCooldownMs()
 
+    // Swipe limit: number of Shorts swipes since the last unlock / the start of this Shorts visit.
+    private val swipeCount = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile
+    private var lastSwipeCountedTime = 0L
+
+    private fun swipeLimitHit(): Boolean {
+        if (!FrictionRules.swipeLimitEnabled(sharedPreferences)) return false
+        return swipeCount.get() >= FrictionRules.swipeLimit(sharedPreferences)
+    }
+
+    /** Called every time Shorts are seen on screen. A long gap means a new visit, so counting starts again. */
+    private fun noteShortsSeen(now: Long) {
+        if (now - lastShortsActivityTime > FrictionRules.SWIPE_SESSION_RESET_MS) {
+            swipeCount.set(0)
+        }
+        lastShortsActivityTime = now
+    }
+
+    private fun registerSwipe(now: Long) {
+        if (now - lastSwipeCountedTime < FrictionRules.SWIPE_DEBOUNCE_MS) return
+        lastSwipeCountedTime = now
+        swipeCount.incrementAndGet()
+    }
+
     private fun cancelUnlockCountdown() {
         unlockCountdownRunnable?.let { mainHandler.removeCallbacks(it) }
         unlockCountdownRunnable = null
@@ -174,13 +198,14 @@ class ShortsBlockerService : AccessibilityService() {
                                         isWatchingShorts = checkNodeForShortsOrReels(rootNode, blockYT, blockIG, blockSC, 0, IntArray(1) { 0 })
                                         if (isWatchingShorts) {
                                             val isReliefActive = handleReliefTime(currentTime, packageName)
-                                            lastShortsActivityTime = currentTime
-                                            if (!isReliefActive && currentTime >= lastUnlockTime + sessionCooldownMs) {
+                                            noteShortsSeen(currentTime)
+                                            val nightStrictNow = FrictionRules.isNightStrict(sharedPreferences)
+                                            if (nightStrictNow || swipeLimitHit() || (!isReliefActive && currentTime >= lastUnlockTime + sessionCooldownMs)) {
                                                 val strictModeYT = sharedPreferences?.getBoolean("strict_mode_youtube", false) ?: false
                                                 val strictModeIG = sharedPreferences?.getBoolean("strict_mode_instagram", false) ?: false
                                                 val strictModeSC = sharedPreferences?.getBoolean("strict_mode_snapchat", false) ?: false
                                                 
-                                                val isStrictMode = when {
+                                                val isStrictMode = nightStrictNow || when {
                                                     packageName.contains("youtube") -> strictModeYT
                                                     packageName.contains("instagram") -> strictModeIG
                                                     packageName.contains("snapchat") -> strictModeSC
@@ -555,12 +580,14 @@ class ShortsBlockerService : AccessibilityService() {
                         if (isAddictiveMedia) {
                             val currentTimeMs = System.currentTimeMillis()
                             val isReliefActive = handleReliefTime(currentTimeMs, packageName)
-                            lastShortsActivityTime = currentTimeMs
+                            noteShortsSeen(currentTimeMs)
+                            if (eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) registerSwipe(currentTimeMs)
+                            val nightStrictNow = FrictionRules.isNightStrict(sharedPreferences)
                             val strictModeYT = sharedPreferences?.getBoolean("strict_mode_youtube", false) ?: false
                             val strictModeIG = sharedPreferences?.getBoolean("strict_mode_instagram", false) ?: false
                             val strictModeSC = sharedPreferences?.getBoolean("strict_mode_snapchat", false) ?: false
                             
-                            val isStrictMode = when {
+                            val isStrictMode = nightStrictNow || when {
                                 packageName.contains("youtube") -> strictModeYT
                                 packageName.contains("instagram") -> strictModeIG
                                 packageName.contains("snapchat") -> strictModeSC
@@ -571,7 +598,7 @@ class ShortsBlockerService : AccessibilityService() {
                             
                             val sessionCooldownMs = effectiveCooldownMs()
                             
-                            if (!isReliefActive && currentTimeMs >= lastUnlockTime + sessionCooldownMs) {
+                            if (nightStrictNow || swipeLimitHit() || (!isReliefActive && currentTimeMs >= lastUnlockTime + sessionCooldownMs)) {
                                 if (currentTimeMs < lastBackNavigationTime + BACK_NAVIGATION_COOLDOWN_MS) {
                                     return@launch
                                 }
@@ -1097,6 +1124,7 @@ class ShortsBlockerService : AccessibilityService() {
                         }
 
                         lastGraceMs = nextGraceMs
+                        swipeCount.set(0) // a fresh unlock gives a fresh swipe allowance
                         lastUnlockTime = System.currentTimeMillis()
                         sharedPreferences?.let { BypassLog.recordBypass(it, appLabel, reasonText) }
                         removeFrictionOverlay()

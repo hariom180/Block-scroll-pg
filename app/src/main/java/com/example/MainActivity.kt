@@ -1356,6 +1356,11 @@ fun ShortsBlockerSettingsScreen(modifier: Modifier = Modifier, onNavigateBack: (
     var enableFloatingTimer by remember {
         mutableStateOf(sharedPrefs.getBoolean("enable_floating_timer", false))
     }
+    var swipeLimitEnabled by remember { mutableStateOf(FrictionRules.swipeLimitEnabled(sharedPrefs)) }
+    var swipeLimitCount by remember { mutableFloatStateOf(FrictionRules.swipeLimit(sharedPrefs).toFloat()) }
+    var nightStrictEnabled by remember { mutableStateOf(FrictionRules.nightEnabled(sharedPrefs)) }
+    var nightStartHour by remember { mutableFloatStateOf(FrictionRules.nightStart(sharedPrefs).toFloat()) }
+    var nightEndHour by remember { mutableFloatStateOf(FrictionRules.nightEnd(sharedPrefs).toFloat()) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -1525,6 +1530,205 @@ fun ShortsBlockerSettingsScreen(modifier: Modifier = Modifier, onNavigateBack: (
                                     sharedPrefs.edit().putBoolean("strict_mode_snapchat", it).apply()
                                 }
                             )
+                        }
+                    }
+                }
+
+                // Swipe Limit Section
+                Column {
+                    Text(
+                        text = "Swipe Limit",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+                    )
+
+                    ElevatedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer
+                        ),
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Limit Swipes",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "While Shorts are allowed (after an unlock or inside your daily allowance), the lock screen returns after this many swipes.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Switch(
+                                    checked = swipeLimitEnabled,
+                                    onCheckedChange = {
+                                        swipeLimitEnabled = it
+                                        sharedPrefs.edit().putBoolean(FrictionRules.KEY_SWIPE_LIMIT_ENABLED, it).apply()
+                                    }
+                                )
+                            }
+
+                            if (swipeLimitEnabled) {
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Swipes allowed",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = "${swipeLimitCount.roundToInt()}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Slider(
+                                    value = swipeLimitCount,
+                                    onValueChange = { swipeLimitCount = it },
+                                    onValueChangeFinished = {
+                                        sharedPrefs.edit()
+                                            .putInt(FrictionRules.KEY_SWIPE_LIMIT, swipeLimitCount.roundToInt())
+                                            .apply()
+                                    },
+                                    valueRange = FrictionRules.MIN_SWIPE_LIMIT.toFloat()..FrictionRules.MAX_SWIPE_LIMIT.toFloat(),
+                                    steps = FrictionRules.MAX_SWIPE_LIMIT - FrictionRules.MIN_SWIPE_LIMIT - 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Night Mode Section
+                Column {
+                    Text(
+                        text = "Night Mode",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+                    )
+
+                    ElevatedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer
+                        ),
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Auto Strict at Night",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "In these hours there is no password option. Shorts and Reels are closed straight away, even during your daily allowance.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Switch(
+                                    checked = nightStrictEnabled,
+                                    onCheckedChange = {
+                                        nightStrictEnabled = it
+                                        sharedPrefs.edit().putBoolean(FrictionRules.KEY_NIGHT_ENABLED, it).apply()
+                                    }
+                                )
+                            }
+
+                            if (nightStrictEnabled) {
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "From",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = FrictionRules.formatHour(nightStartHour.roundToInt()),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Slider(
+                                    value = nightStartHour,
+                                    onValueChange = { nightStartHour = it },
+                                    onValueChangeFinished = {
+                                        sharedPrefs.edit()
+                                            .putInt(FrictionRules.KEY_NIGHT_START, nightStartHour.roundToInt())
+                                            .apply()
+                                    },
+                                    valueRange = 0f..23f,
+                                    steps = 22
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Until",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = FrictionRules.formatHour(nightEndHour.roundToInt()),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Slider(
+                                    value = nightEndHour,
+                                    onValueChange = { nightEndHour = it },
+                                    onValueChangeFinished = {
+                                        sharedPrefs.edit()
+                                            .putInt(FrictionRules.KEY_NIGHT_END, nightEndHour.roundToInt())
+                                            .apply()
+                                    },
+                                    valueRange = 0f..23f,
+                                    steps = 22
+                                )
+                                if (nightStartHour.roundToInt() == nightEndHour.roundToInt()) {
+                                    Text(
+                                        text = "Start and end are the same, so Night Mode will never be active.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
                         }
                     }
                 }

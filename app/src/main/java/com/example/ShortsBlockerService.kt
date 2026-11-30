@@ -55,6 +55,32 @@ class ShortsBlockerService : AccessibilityService() {
     
     private var lastReliefUpdateTime = 0L
 
+    // Grace period of the most recent unlock. It shrinks with every bypass of the day (see BypassLog.graceMs).
+    private var lastGraceMs = 0L
+    private var unlockCountdownRunnable: Runnable? = null
+
+    private fun baseCooldownMs(): Long {
+        val minutes = sharedPreferences?.getInt("session_duration_minutes", 2) ?: 2
+        return minutes * 60 * 1000L
+    }
+
+    private fun effectiveCooldownMs(): Long = if (lastGraceMs > 0L) lastGraceMs else baseCooldownMs()
+
+    private fun cancelUnlockCountdown() {
+        unlockCountdownRunnable?.let { mainHandler.removeCallbacks(it) }
+        unlockCountdownRunnable = null
+    }
+
+    private fun formatGrace(ms: Long): String =
+        if (ms >= 60_000L && ms % 60_000L == 0L) "${ms / 60_000L} min" else "${ms / 1000L}s"
+
+    private fun appLabelFor(pkg: String): String = when {
+        pkg.contains("youtube") -> "YouTube"
+        pkg.contains("instagram") -> "Instagram"
+        pkg.contains("snapchat") -> "Snapchat"
+        else -> "Unknown"
+    }
+
     private fun isTargetSocialApp(pkg: String): Boolean {
         return pkg.contains("youtube") || pkg.contains("instagram") || pkg.contains("snapchat")
     }
@@ -132,8 +158,7 @@ class ShortsBlockerService : AccessibilityService() {
                             continue
                         }
                         val currentTime = System.currentTimeMillis()
-                        val sessionDurationMinutes = sharedPreferences?.getInt("session_duration_minutes", 2) ?: 2
-                        val sessionCooldownMs = sessionDurationMinutes * 60 * 1000L
+                        val sessionCooldownMs = effectiveCooldownMs()
                         
                         // Use atomic compareAndSet to avoid stalling the loop if onAccessibilityEvent is checking
                         if (isChecking.compareAndSet(false, true)) {
@@ -211,8 +236,7 @@ class ShortsBlockerService : AccessibilityService() {
     private fun showOrUpdateProgressOverlay(timeLeftMs: Long) {
         if (!Settings.canDrawOverlays(this)) return
 
-        val sessionDurationMinutes = sharedPreferences?.getInt("session_duration_minutes", 2) ?: 2
-        val sessionCooldownMs = sessionDurationMinutes * 60 * 1000L
+        val sessionCooldownMs = effectiveCooldownMs()
 
         mainHandler.post {
             if (progressOverlayView == null) {
@@ -545,8 +569,7 @@ class ShortsBlockerService : AccessibilityService() {
                             
                             lastBlockedPackage = packageName
                             
-                            val sessionDurationMinutes = sharedPreferences?.getInt("session_duration_minutes", 2) ?: 2
-                            val sessionCooldownMs = sessionDurationMinutes * 60 * 1000L
+                            val sessionCooldownMs = effectiveCooldownMs()
                             
                             if (!isReliefActive && currentTimeMs >= lastUnlockTime + sessionCooldownMs) {
                                 if (currentTimeMs < lastBackNavigationTime + BACK_NAVIGATION_COOLDOWN_MS) {
@@ -918,6 +941,8 @@ class ShortsBlockerService : AccessibilityService() {
                 PixelFormat.TRANSLUCENT
             )
             layoutParams.dimAmount = 0.65f
+            // Two text fields now: let the card shrink above the keyboard instead of hiding behind it.
+            layoutParams.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
 
             // Add Apple-style native blur support on Android 12 (API 31) and above
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -945,8 +970,84 @@ class ShortsBlockerService : AccessibilityService() {
                 overlayView = container
 
                 val passwordInput = innerView.findViewById<EditText>(R.id.password_input)
+                val reasonInput = innerView.findViewById<EditText>(R.id.reason_input)
+                val bypassInfo = innerView.findViewById<TextView>(R.id.overlay_bypass_info)
                 val unlockButton = innerView.findViewById<Button>(R.id.unlock_button)
                 val exitButton = innerView.findViewById<Button>(R.id.exit_button)
+
+                // --- Extra friction -------------------------------------------------------
+                val bypassesToday = BypassLog.bypassesToday(sharedPreferences)
+                val dailyLimit = BypassLog.dailyLimit(sharedPreferences)
+                val limitReached = bypassesToday >= dailyLimit
+                val nextGraceMs = BypassLog.graceMs(baseCooldownMs(), bypassesToday)
+                val waitSeconds = BypassLog.unlockWaitSeconds(bypassesToday)
+                val appLabel = appLabelFor(lastBlockedPackage)
+                var unlockReady = false
+
+                // 1. No pasting: the password must be typed by hand every time.
+                //    Blocks the long-press menu, and any multi-character insert (paste, keyboard clipboard chip).
+                passwordInput?.apply {
+                    isLongClickable = false
+                    val noActionMode = object : android.view.ActionMode.Callback {
+                        override fun onCreateActionMode(mode: android.view.ActionMode?, menu: android.view.Menu?) = false
+                        override fun onPrepareActionMode(mode: android.view.ActionMode?, menu: android.view.Menu?) = false
+                        override fun onActionItemClicked(mode: android.view.ActionMode?, item: android.view.MenuItem?) = false
+                        override fun onDestroyActionMode(mode: android.view.ActionMode?) {}
+                    }
+                    customSelectionActionModeCallback = noActionMode
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        customInsertionActionModeCallback = noActionMode
+                    }
+                    filters = arrayOf<android.text.InputFilter>(
+                        android.text.InputFilter { source, _, _, _, _, _ ->
+                            if (source.length > 1) {
+                                Toast.makeText(this@ShortsBlockerService, "Pasting is disabled. Type it yourself.", Toast.LENGTH_SHORT).show()
+                                ""
+                            } else {
+                                null
+                            }
+                        }
+                    )
+                }
+
+                if (limitReached) {
+                    // 4. Daily limit reached: no password, no reason, no unlock. Only Go Back is left.
+                    reasonInput?.visibility = View.GONE
+                    passwordInput?.visibility = View.GONE
+                    unlockButton?.visibility = View.GONE
+                    innerView.findViewById<TextView>(R.id.overlay_subtitle)?.text =
+                        "You have used all $dailyLimit bypasses for today. The only way forward is back."
+                    bypassInfo?.text = "Bypass limit reached: $bypassesToday/$dailyLimit today"
+                } else {
+                    bypassInfo?.text = "Bypass ${bypassesToday + 1} of $dailyLimit today" +
+                        " • wait ${waitSeconds}s" +
+                        " • then ${formatGrace(nextGraceMs)} of access"
+
+                    // 2 + 3. The unlock button stays disabled while a countdown runs. The countdown grows
+                    //        with every bypass of the day (15s, 30s, 60s, 120s).
+                    var remaining = waitSeconds
+                    unlockButton?.isEnabled = false
+                    unlockButton?.alpha = 0.5f
+                    unlockButton?.text = "WAIT ${remaining}s"
+                    val tick = object : Runnable {
+                        override fun run() {
+                            remaining--
+                            if (remaining <= 0) {
+                                unlockReady = true
+                                unlockButton?.isEnabled = true
+                                unlockButton?.alpha = 1f
+                                unlockButton?.text = "AUTHORIZE"
+                                unlockCountdownRunnable = null
+                            } else {
+                                unlockButton?.text = "WAIT ${remaining}s"
+                                mainHandler.postDelayed(this, 1000L)
+                            }
+                        }
+                    }
+                    cancelUnlockCountdown()
+                    unlockCountdownRunnable = tick
+                    mainHandler.postDelayed(tick, 1000L)
+                }
 
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
                     (sharedPreferences?.getBoolean("material_you_dynamic", true) ?: true)
@@ -971,6 +1072,15 @@ class ShortsBlockerService : AccessibilityService() {
                 }
 
                 unlockButton?.setOnClickListener {
+                    if (limitReached || !unlockReady) return@setOnClickListener
+
+                    // 5. A short reason is required before the password is even checked.
+                    val reasonText = reasonInput?.text?.toString() ?: ""
+                    if (!BypassLog.isReasonValid(reasonText)) {
+                        reasonInput?.error = "Write at least ${BypassLog.MIN_REASON_WORDS} words: why do you need this?"
+                        return@setOnClickListener
+                    }
+
                     val correctPassword = try {
                         sharedPreferences?.getString("master_password", "I will not waste my time") ?: "I will not waste my time"
                     } catch (e: Exception) {
@@ -986,9 +1096,9 @@ class ShortsBlockerService : AccessibilityService() {
                             unlockButton?.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                         }
 
+                        lastGraceMs = nextGraceMs
                         lastUnlockTime = System.currentTimeMillis()
-                        val bypassCount = sharedPreferences?.getInt("bypass_count", 0) ?: 0
-                        sharedPreferences?.edit()?.putInt("bypass_count", bypassCount + 1)?.apply()
+                        sharedPreferences?.let { BypassLog.recordBypass(it, appLabel, reasonText) }
                         removeFrictionOverlay()
                     } else {
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
@@ -1172,6 +1282,7 @@ class ShortsBlockerService : AccessibilityService() {
         lastBackNavigationTime = System.currentTimeMillis()
         
         mainHandler.post {
+            cancelUnlockCountdown()
             if (!isOverlayShowing || overlayView == null) {
                 redirectToSafeFeed()
                 return@post
@@ -1197,6 +1308,7 @@ class ShortsBlockerService : AccessibilityService() {
 
     private fun removeFrictionOverlay() {
         mainHandler.post {
+            cancelUnlockCountdown()
             if (!isOverlayShowing || overlayView == null) return@post
             try {
                 windowManager.removeView(overlayView)

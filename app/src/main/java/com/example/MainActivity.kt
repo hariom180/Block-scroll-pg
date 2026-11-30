@@ -451,6 +451,8 @@ fun ShortsBlockerHomeScreen(modifier: Modifier = Modifier, onNavigateToSettings:
     
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var bypassCount by remember { mutableIntStateOf(sharedPrefs.getInt("bypass_count", 0)) }
+    var dailyBypassLimit by remember { mutableFloatStateOf(BypassLog.dailyLimit(sharedPrefs).coerceIn(1, 10).toFloat()) }
+    var recentBypasses by remember { mutableStateOf(BypassLog.loadRecent(sharedPrefs)) }
     var isPasswordSectionExpanded by remember { mutableStateOf(!isCustomPasswordSet) }
     var showPostOnboardingPasswordSheet by remember {
         mutableStateOf(
@@ -463,6 +465,7 @@ fun ShortsBlockerHomeScreen(modifier: Modifier = Modifier, onNavigateToSettings:
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 bypassCount = sharedPrefs.getInt("bypass_count", 0)
+                recentBypasses = BypassLog.loadRecent(sharedPrefs)
                 allowanceMins = sharedPrefs.getInt("daily_relief_minutes", 30).coerceIn(0, 30).toFloat()
             }
         }
@@ -1084,6 +1087,129 @@ fun ShortsBlockerHomeScreen(modifier: Modifier = Modifier, onNavigateToSettings:
                                     allowSnap = it
                                     sharedPrefs.edit().putBoolean("allowance_snapchat", it).apply()
                                 }, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                // Daily Bypass Limit Section
+                item {
+                    Text(
+                        text = "Daily Bypass Limit",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+                    )
+                    ElevatedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer
+                        ),
+                        shape = RoundedCornerShape(24.dp),
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(20.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Password Bypasses Per Day",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "After this many bypasses, only Go Back is left for the day. Every bypass also makes the next wait longer and the access time shorter.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = "${dailyBypassLimit.roundToInt()} / day",
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(18.dp))
+                            Slider(
+                                value = dailyBypassLimit,
+                                onValueChange = { dailyBypassLimit = it },
+                                onValueChangeFinished = {
+                                    sharedPrefs.edit()
+                                        .putInt(BypassLog.KEY_DAILY_LIMIT, dailyBypassLimit.roundToInt())
+                                        .apply()
+                                },
+                                valueRange = 1f..10f,
+                                steps = 8
+                            )
+                        }
+                    }
+                }
+
+                // Weekly Bypass Log Section
+                item {
+                    Text(
+                        text = "This Week's Bypasses",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+                    )
+                    ElevatedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer
+                        ),
+                        shape = RoundedCornerShape(24.dp),
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(20.dp)) {
+                            if (recentBypasses.isEmpty()) {
+                                Text(
+                                    text = "No bypasses in the last 7 days. Keep it up!",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Text(
+                                    text = "${recentBypasses.size} bypass${if (recentBypasses.size == 1) "" else "es"} in the last 7 days",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                val timeFormat = remember {
+                                    java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault())
+                                }
+                                recentBypasses.take(6).forEach { entry ->
+                                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                        Text(
+                                            text = "${timeFormat.format(java.util.Date(entry.timeMs))} • ${entry.app}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = entry.reason,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                                if (recentBypasses.size > 6) {
+                                    Text(
+                                        text = "+ ${recentBypasses.size - 6} more",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }

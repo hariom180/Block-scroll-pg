@@ -606,6 +606,32 @@ class ShortsBlockerService : AccessibilityService() {
     private var lastProcessTime = 0L
     private val THROTTLE_MS = 600L
 
+    @Volatile private var imePackages: Set<String> = emptySet()
+    @Volatile private var imePackagesLoadedAt = 0L
+
+    /**
+     * True for the on-screen keyboard. Tapping the password field opens the keyboard, and its window events
+     * must not be mistaken for "the user left the app", or the overlay is removed and shown again (countdown restarts).
+     * Uses the list of installed keyboards, plus name hints as a fallback.
+     */
+    private fun isInputMethodPackage(pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        val now = System.currentTimeMillis()
+        if (now - imePackagesLoadedAt > 30_000L) {
+            imePackagesLoadedAt = now
+            imePackages = try {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                imm.inputMethodList.map { it.packageName }.toSet()
+            } catch (e: Exception) {
+                imePackages
+            }
+        }
+        if (pkg in imePackages) return true
+        val p = pkg.lowercase()
+        return p.contains("inputmethod") || p.contains("keyboard") || p.contains("gboard") ||
+            p.contains("honeyboard") || p.contains("swiftkey") || p.endsWith(".ime")
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
 
@@ -614,7 +640,7 @@ class ShortsBlockerService : AccessibilityService() {
             val eventType = event.eventType
 
             val isSystemApp = packageName == "com.android.systemui" || packageName == "android"
-            val isKeyboard = packageName.contains("inputmethod") || packageName.contains("keyboard") || packageName.contains("gboard")
+            val isKeyboard = isInputMethodPackage(packageName)
 
             if (isSystemApp || isKeyboard) {
                 return
@@ -667,7 +693,7 @@ class ShortsBlockerService : AccessibilityService() {
                         if (activeRoot != null) {
                             val activePackage = activeRoot.packageName?.toString() ?: ""
                             if (activePackage.isNotEmpty() && !isTargetSocialApp(activePackage)) {
-                                if (isOverlayShowing && activePackage != this@ShortsBlockerService.packageName) {
+                                if (isOverlayShowing && activePackage != this@ShortsBlockerService.packageName && !isInputMethodPackage(activePackage)) {
                                     mainHandler.post { removeFrictionOverlay() }
                                 }
                                 try { activeRoot.recycle() } catch (e: Exception) {}

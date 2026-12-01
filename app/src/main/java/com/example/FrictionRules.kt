@@ -17,6 +17,11 @@ object FrictionRules {
     const val KEY_NIGHT_START = "night_start_hour"
     const val KEY_NIGHT_END = "night_end_hour"
 
+    // Defaults shared by the blocker service and the Home screen, so the UI shows what is really applied.
+    const val DEFAULT_SESSION_MINUTES = 2
+    const val DEFAULT_RELIEF_MINUTES = 0
+    const val MAX_RELIEF_MINUTES = 30
+
     const val DEFAULT_SWIPE_LIMIT = 5
     const val MIN_SWIPE_LIMIT = 3
     const val MAX_SWIPE_LIMIT = 10

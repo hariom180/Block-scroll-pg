@@ -55,6 +55,14 @@ import okhttp3.RequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * Feedback is sent from its own scope, not from the screen's. The screen's scope is cancelled as soon
+ * as the user leaves Settings, which silently dropped feedback that was still uploading.
+ */
+private val feedbackScope = kotlinx.coroutines.CoroutineScope(
+    kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShortsBlockerSystemSettingsScreen(
@@ -98,6 +106,9 @@ fun ShortsBlockerSystemSettingsScreen(
             feedbackImages = (feedbackImages + uris).distinct().take(5)
         }
     }
+
+    // Back should close the open "Update Available" page first, not leave Settings behind it.
+    BackHandler(enabled = showUpdateDialog != null) { showUpdateDialog = null }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -652,13 +663,14 @@ fun ShortsBlockerSystemSettingsScreen(
                                     feedbackImages = emptyList()
                                     Toast.makeText(context, "Sending feedback in background...", Toast.LENGTH_SHORT).show()
                                     
-                                    coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                        val success = sendFeedbackToTelegram(context, currentText, currentImages)
+                                    val appContext = context.applicationContext
+                                    feedbackScope.launch {
+                                        val success = sendFeedbackToTelegram(appContext, currentText, currentImages)
                                         withContext(kotlinx.coroutines.Dispatchers.Main) {
                                             if (success) {
-                                                Toast.makeText(context, "फीडबैक के लिए धन्यवाद!", Toast.LENGTH_LONG).show()
+                                                Toast.makeText(appContext, "फीडबैक के लिए धन्यवाद!", Toast.LENGTH_LONG).show()
                                             } else {
-                                                Toast.makeText(context, "Failed to send feedback.", Toast.LENGTH_LONG).show()
+                                                Toast.makeText(appContext, "Failed to send feedback.", Toast.LENGTH_LONG).show()
                                             }
                                         }
                                     }

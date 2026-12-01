@@ -17,6 +17,7 @@ class ExampleInstrumentedTest {
   fun useAppContext() {
     // Context of the app under test.
     val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-    assertEquals("com.example", appContext.packageName)
+    // The package name at runtime is the applicationId, not the code namespace ("com.example").
+    assertEquals(BuildConfig.APPLICATION_ID, appContext.packageName)
   }
 }

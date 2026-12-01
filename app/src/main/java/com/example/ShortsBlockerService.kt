@@ -57,10 +57,13 @@ class ShortsBlockerService : AccessibilityService() {
 
     // Grace period of the most recent unlock. It shrinks with every bypass of the day (see BypassLog.graceMs).
     private var lastGraceMs = 0L
+    @Volatile
+    private var lastOverlayPermissionToastTime = 0L
     private var unlockCountdownRunnable: Runnable? = null
 
     private fun baseCooldownMs(): Long {
-        val minutes = sharedPreferences?.getInt("session_duration_minutes", 2) ?: 2
+        val minutes = sharedPreferences?.getInt("session_duration_minutes", FrictionRules.DEFAULT_SESSION_MINUTES)
+            ?: FrictionRules.DEFAULT_SESSION_MINUTES
         return minutes * 60 * 1000L
     }
 
@@ -110,7 +113,8 @@ class ShortsBlockerService : AccessibilityService() {
     }
 
     private fun handleReliefTime(currentTime: Long, packageName: String): Boolean {
-        val dailyReliefMinutes = (sharedPreferences?.getInt("daily_relief_minutes", 0) ?: 0).coerceIn(0, 30)
+        val dailyReliefMinutes = (sharedPreferences?.getInt("daily_relief_minutes", FrictionRules.DEFAULT_RELIEF_MINUTES)
+            ?: FrictionRules.DEFAULT_RELIEF_MINUTES).coerceIn(0, FrictionRules.MAX_RELIEF_MINUTES)
         if (dailyReliefMinutes <= 0) return false
         
         val allowYt = sharedPreferences?.getBoolean("allowance_youtube", true) ?: true
@@ -364,6 +368,9 @@ class ShortsBlockerService : AccessibilityService() {
     private var lastBlockedPackage = ""
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    // What the phone was doing before the overlay paused it, so we only undo what we changed.
+    private var musicWasActive = false
+    private var musicWasMuted = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -436,6 +443,9 @@ class ShortsBlockerService : AccessibilityService() {
 
     private fun requestAudioFocusToPauseMedia() {
         try {
+            musicWasActive = audioManager?.isMusicActive == true
+            musicWasMuted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                audioManager?.isStreamMute(AudioManager.STREAM_MUSIC) == true
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (audioFocusRequest == null) {
                     audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -488,14 +498,20 @@ class ShortsBlockerService : AccessibilityService() {
                 audioManager?.abandonAudioFocus { }
             }
             
-            // Dispatch Play
-            val downEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY)
-            audioManager?.dispatchMediaKeyEvent(downEvent)
-            val upEvent = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY)
-            audioManager?.dispatchMediaKeyEvent(upEvent)
+            // Dispatch Play, but only if something was actually playing before we paused it.
+            // Otherwise the Play key would start the last-used media app out of nowhere.
+            if (musicWasActive) {
+                val downEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY)
+                audioManager?.dispatchMediaKeyEvent(downEvent)
+                val upEvent = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY)
+                audioManager?.dispatchMediaKeyEvent(upEvent)
+            }
 
             // Unmute
-            audioManager?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+            // Unmute only if the user had not muted media themselves before the overlay appeared.
+            if (!musicWasMuted) {
+                audioManager?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -950,8 +966,13 @@ class ShortsBlockerService : AccessibilityService() {
         if (isOverlayShowing) return
         
         if (!Settings.canDrawOverlays(this)) {
-            mainHandler.post {
-                Toast.makeText(this, "Shorts Blocker: Overlay Permission is required!", Toast.LENGTH_LONG).show()
+            // This runs on every blocked scroll event; show the hint at most once every 30 seconds.
+            val now = System.currentTimeMillis()
+            if (now - lastOverlayPermissionToastTime > 30_000L) {
+                lastOverlayPermissionToastTime = now
+                mainHandler.post {
+                    Toast.makeText(this, "Shorts Blocker: Overlay Permission is required!", Toast.LENGTH_LONG).show()
+                }
             }
             return
         }

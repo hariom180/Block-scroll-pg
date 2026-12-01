@@ -432,13 +432,13 @@ fun ShortsBlockerHomeScreen(modifier: Modifier = Modifier, onNavigateToSettings:
 
     val cooldownOptions = listOf(1, 2, 3, 4, 5)
     var cooldownIndex by remember {
-        val mins = sharedPrefs.getInt("session_duration_minutes", 5)
+        val mins = sharedPrefs.getInt("session_duration_minutes", FrictionRules.DEFAULT_SESSION_MINUTES)
         val initialIdx = cooldownOptions.indexOfLast { it <= mins }.coerceAtLeast(0)
         mutableFloatStateOf(initialIdx.toFloat())
     }
     
     var allowanceMins by remember {
-        val raw = sharedPrefs.getInt("daily_relief_minutes", 30)
+        val raw = sharedPrefs.getInt("daily_relief_minutes", FrictionRules.DEFAULT_RELIEF_MINUTES)
         val clamped = raw.coerceIn(0, 30)
         if (raw != clamped) {
             sharedPrefs.edit().putInt("daily_relief_minutes", clamped).apply()
@@ -466,7 +466,7 @@ fun ShortsBlockerHomeScreen(modifier: Modifier = Modifier, onNavigateToSettings:
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 bypassCount = sharedPrefs.getInt("bypass_count", 0)
                 recentBypasses = BypassLog.loadRecent(sharedPrefs)
-                allowanceMins = sharedPrefs.getInt("daily_relief_minutes", 30).coerceIn(0, 30).toFloat()
+                allowanceMins = sharedPrefs.getInt("daily_relief_minutes", FrictionRules.DEFAULT_RELIEF_MINUTES).coerceIn(0, 30).toFloat()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -1767,7 +1767,7 @@ fun ShortsBlockerSettingsScreen(modifier: Modifier = Modifier, onNavigateBack: (
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "Hides app from Home Screen, App Drawer & Recent Apps. Reopen only via Accessibility Settings.",
+                                        text = "Hides the app from Recent Apps and stops it from opening when you tap its icon while protection is running. Open it via Accessibility Settings instead.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

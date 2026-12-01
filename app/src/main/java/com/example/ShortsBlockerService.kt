@@ -57,6 +57,15 @@ class ShortsBlockerService : AccessibilityService() {
 
     // Grace period of the most recent unlock. It shrinks with every bypass of the day (see BypassLog.graceMs).
     private var lastGraceMs = 0L
+
+    // Detection helpers (see DetectionRules): view IDs the user added, and the optional detection report.
+    @Volatile private var extraIdsLoadedAt = 0L
+    @Volatile private var extraIdsYT: List<String> = emptyList()
+    @Volatile private var extraIdsIG: List<String> = emptyList()
+    @Volatile private var extraIdsSC: List<String> = emptyList()
+    private val detectionReport = DetectionReport()
+    @Volatile private var lastReportWriteTime = 0L
+    @Volatile private var lastReportText = ""
     @Volatile
     private var lastOverlayPermissionToastTime = 0L
     private var unlockCountdownRunnable: Runnable? = null
@@ -96,6 +105,83 @@ class ShortsBlockerService : AccessibilityService() {
     private fun cancelUnlockCountdown() {
         unlockCountdownRunnable?.let { mainHandler.removeCallbacks(it) }
         unlockCountdownRunnable = null
+    }
+
+    /** Re-reads the "Extra View IDs" from settings, at most every 3 seconds. */
+    private fun refreshExtraIds() {
+        val now = System.currentTimeMillis()
+        if (now - extraIdsLoadedAt < 3_000L) return
+        extraIdsLoadedAt = now
+        extraIdsYT = DetectionRules.parseExtraIds(sharedPreferences?.getString(DetectionRules.KEY_EXTRA_YOUTUBE, ""))
+        extraIdsIG = DetectionRules.parseExtraIds(sharedPreferences?.getString(DetectionRules.KEY_EXTRA_INSTAGRAM, ""))
+        extraIdsSC = DetectionRules.parseExtraIds(sharedPreferences?.getString(DetectionRules.KEY_EXTRA_SNAPCHAT, ""))
+    }
+
+    /** Adds the big views on screen to the detection report and saves it (at most every 5 seconds). */
+    private fun recordDetectionReport(root: android.view.accessibility.AccessibilityNodeInfo, packageName: String, blocked: Boolean) {
+        val prefs = sharedPreferences ?: return
+        // "Clear" in Developer Settings empties the stored text. Forget what is kept in memory as well.
+        if (lastReportText.isNotEmpty() && prefs.getString(DetectionRules.KEY_REPORT_TEXT, "").isNullOrEmpty()) {
+            detectionReport.clear()
+            lastReportText = ""
+        }
+        val metrics = android.content.res.Resources.getSystem().displayMetrics
+        walkForReport(
+            root,
+            appLabelFor(packageName.lowercase()),
+            metrics.widthPixels.coerceAtLeast(1),
+            metrics.heightPixels.coerceAtLeast(1),
+            blocked,
+            0,
+            IntArray(1) { 0 }
+        )
+
+        val now = System.currentTimeMillis()
+        if (now - lastReportWriteTime > 5_000L && detectionReport.consumeChanged()) {
+            lastReportWriteTime = now
+            lastReportText = detectionReport.render()
+            prefs.edit().putString(DetectionRules.KEY_REPORT_TEXT, lastReportText).apply()
+        }
+    }
+
+    private fun walkForReport(
+        node: android.view.accessibility.AccessibilityNodeInfo?,
+        app: String,
+        screenWidth: Int,
+        screenHeight: Int,
+        blocked: Boolean,
+        depth: Int,
+        nodeCount: IntArray
+    ) {
+        if (node == null || depth > 40 || nodeCount[0] > 1000) return
+        nodeCount[0]++
+        try {
+            if (node.isVisibleToUser) {
+                val rect = android.graphics.Rect()
+                node.getBoundsInScreen(rect)
+                val widthPct = rect.width() * 100 / screenWidth
+                val heightPct = rect.height() * 100 / screenHeight
+                if (widthPct >= 60 && heightPct >= 60) {
+                    detectionReport.record(
+                        app,
+                        node.viewIdResourceName?.lowercase() ?: "",
+                        node.className?.toString() ?: "",
+                        widthPct,
+                        heightPct,
+                        blocked
+                    )
+                }
+            }
+            for (i in 0 until node.childCount) {
+                val child = try { node.getChild(i) } catch (e: Exception) { null }
+                if (child != null) {
+                    walkForReport(child, app, screenWidth, screenHeight, blocked, depth + 1, nodeCount)
+                    try { child.recycle() } catch (e: Exception) {}
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 
     private fun formatGrace(ms: Long): String =
@@ -588,6 +674,9 @@ class ShortsBlockerService : AccessibilityService() {
                                 return@launch
                             }
                             isAddictiveMedia = checkNodeForShortsOrReels(activeRoot, blockYT, blockIG, blockSC, 0, IntArray(1) { 0 })
+                            if (sharedPreferences?.getBoolean(DetectionRules.KEY_REPORT_ENABLED, false) == true) {
+                                recordDetectionReport(activeRoot, activePackage.ifEmpty { packageName }, isAddictiveMedia)
+                            }
                             try {
                                 activeRoot.recycle()
                             } catch (e: Exception) { /* ignore */ }
@@ -686,6 +775,7 @@ class ShortsBlockerService : AccessibilityService() {
 
     private fun checkNodeForShortsOrReels(node: android.view.accessibility.AccessibilityNodeInfo?, blockYT: Boolean, blockIG: Boolean, blockSC: Boolean, depth: Int, nodeCount: IntArray): Boolean {
         if (node == null || !node.isVisibleToUser) return false
+        if (depth == 0) refreshExtraIds()
         if (depth > 40 || nodeCount[0] > 1000) return false // Max 40 depth, 1000 nodes
         nodeCount[0]++
 
@@ -701,50 +791,28 @@ class ShortsBlockerService : AccessibilityService() {
             }
 
             // Ignore bottom navigation bar elements so we don't block normal feeds accidentally
-            val isNavElement = viewId.contains("tab") || viewId.contains("nav") || viewId.contains("bottom") || viewId.contains("bar") || viewId.contains("menu") || viewId.contains("icon") || viewId.contains("badge") || viewId.contains("button")
+            val nodePkg = node.packageName?.toString()?.lowercase() ?: ""
+            // View IDs the user added in Developer Settings always count, even if they contain a "nav-like" word.
+            val extraYT = blockYT && nodePkg.contains("youtube") && DetectionRules.matchesExtra(viewId, extraIdsYT)
+            val extraIG = blockIG && nodePkg.contains("instagram") && DetectionRules.matchesExtra(viewId, extraIdsIG)
+            val extraSC = blockSC && nodePkg.contains("snapchat") && DetectionRules.matchesExtra(viewId, extraIdsSC)
+            val isNavElement = !(extraYT || extraIG || extraSC) && DetectionRules.isNavElement(viewId)
 
             if (!isNavElement && viewId.isNotEmpty()) {
                 // Filter YouTube Shorts player elements precisely
-                if (blockYT && (
-                    viewId == "com.google.android.youtube:id/reel_recycler" ||
-                    viewId == "com.google.android.youtube:id/shorts_player" ||
-                    viewId == "com.google.android.youtube:id/shorts_video_player" ||
-                    viewId == "com.google.android.youtube:id/reel_video_player" ||
-                    viewId.endsWith(":id/reel_recycler") ||
-                    (viewId.contains("shorts_") && viewId.contains("player")) ||
-                    (viewId.contains("reel_") && viewId.contains("player"))
-                )) {
+                if (blockYT && (extraYT || DetectionRules.isYouTubeShortsId(viewId))) {
                     if (isInsideYouTubeCreator(node)) return false
                     if (isNodeFullScreen(node)) return true
                 }
 
                 // Filter Instagram Reels elements precisely
-                if (blockIG && (
-                    viewId.contains("clips_video") ||
-                    viewId.contains("reels_viewer") ||
-                    viewId.contains("clips_viewer") ||
-                    viewId.contains("reels_video") ||
-                    viewId.contains("clips_post") ||
-                    viewId.contains("clips_layout") ||
-                    viewId.contains("reels_clip") ||
-                    viewId.contains("clips_item") ||
-                    viewId.contains("layout_clips_viewer") ||
-                    viewId.endsWith(":id/reels_viewer_root") ||
-                    viewId.endsWith(":id/clips_viewer_root") ||
-                    viewId.contains("reels_video_player_layout")
-                )) {
+                if (blockIG && (extraIG || DetectionRules.isInstagramReelsId(viewId))) {
                     if (isSafeInstagramContext(node)) return false
                     if (isNodeFullScreen(node)) return true
                 }
 
                 // Filter Snapchat Spotlight elements precisely
-                if (blockSC && (
-                    viewId.contains("spotlight") ||
-                    viewId.contains("discover_playback") ||
-                    viewId.contains("ngs_spotlight") ||
-                    viewId.contains("neon_spotlight") ||
-                    viewId.contains("playback_view")
-                )) {
+                if (blockSC && (extraSC || DetectionRules.isSnapchatSpotlightId(viewId))) {
                     if (isNodeFullScreen(node)) return true
                 }
             }

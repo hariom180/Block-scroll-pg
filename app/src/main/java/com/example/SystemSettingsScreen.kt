@@ -1306,7 +1306,7 @@ fun PrivacyPolicyScreen(onNavigateBack: () -> Unit) {
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = "Shorts Blocker operates entirely on your device. It utilizes Android Accessibility Services solely to detect and intercept short-form video algorithms (YouTube Shorts, Instagram Reels, and Snapchat Spotlight).\n\n• Zero Data Tracking: We do not collect, monitor, store, or transmit your search history, personal messages, or screen contents.\n• Local Logic: All blocking heuristics and cooldown timers are calculated completely offline.\n• Minimal Permissions: Permissions granted to this app are used strictly to provide the mindful friction overlay.",
+                                    text = "Shorts Blocker uses Android Accessibility Services to detect short-form video screens (YouTube Shorts, Instagram Reels, Snapchat Spotlight). Blocking decisions and timers are calculated on your device.\n\n• Screen contents: the app reads view IDs and sizes to recognise Shorts. It does not store or send the text on your screen.\n• Stored on your device: your settings, the unlock password, and a short log of bypass reasons you typed.\n• Network use: the app contacts the internet only to check for updates and to send feedback you choose to submit.\n• Permissions are used only to show the friction overlay and keep the service running.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     lineHeight = 22.sp

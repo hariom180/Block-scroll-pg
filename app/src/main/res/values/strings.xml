@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ruko</string>
+    <string name="service_description">Ruko YouTube Shorts, Instagram Reels aur Snapchat Spotlight pehchaan kar aapko ek pal rokta hai. It reads view IDs, descriptions and sizes on screen. Nothing is saved from the screen or sent anywhere.</string>
+</resources>

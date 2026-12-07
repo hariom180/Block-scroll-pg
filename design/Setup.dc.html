@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Ruko Setup</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400;500;600;800&display=swap">
+<style>body{margin:0}a{color:#15211C;text-decoration:none}a:hover{color:#15211C}</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 16px; background: #F2F4F1; color: #15211C; font-family: 'Anek Devanagari', sans-serif">
+  <div role="group" aria-label="Language" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+    <sc-for list="{{langs}}" as="l" hint-placeholder-count="3">
+      <button type="button" onClick="{{l.pick}}" aria-pressed="{{l.on}}" style="min-height: 44px; border: 2px solid #15211C; border-radius: 22px; background: {{l.bg}}; color: {{l.fg}}; font: 600 16px 'Anek Devanagari', sans-serif">{{l.name}}</button>
+    </sc-for>
+  </div>
+  <h1 style="margin: 0; font-size: 38px; line-height: 1.2; font-weight: 800; white-space: pre-line">{{t.title}}</h1>
+  <p style="margin: 0; font-size: 17px; line-height: 1.45; color: #3E4B44">{{t.intro}}</p>
+  <div style="background: #FFFFFF; border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 8px">
+    <div style="font-size: 20px; font-weight: 800">{{t.p1}}</div>
+    <div style="font-size: 16px; line-height: 1.45; color: #3E4B44">{{t.p1text}}</div>
+    <button type="button" style="min-height: 48px; border: 0; border-radius: 24px; background: #15211C; color: #F2F4F1; font: 600 17px 'Anek Devanagari', sans-serif">{{t.p1btn}}</button>
+  </div>
+  <div style="background: #FFFFFF; border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 8px">
+    <div style="font-size: 20px; font-weight: 800">{{t.p2}}</div>
+    <div style="font-size: 16px; line-height: 1.45; color: #3E4B44">{{t.p2text}}</div>
+    <button type="button" style="min-height: 48px; border: 0; border-radius: 24px; background: #15211C; color: #F2F4F1; font: 600 17px 'Anek Devanagari', sans-serif">{{t.p2btn}}</button>
+  </div>
+  <a href="Main{{s}}.dc.html" style="margin-top: auto; flex-shrink: 0; min-height: 56px; display: flex; align-items: center; justify-content: center; border-radius: 28px; background: #FF5A1F; font-size: 19px; font-weight: 800">{{t.start}}</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { lang: null };
+  renderVals() {
+    const cur = this.state.lang || this.props.uiLang || 'hinglish';
+    const text = {
+      hinglish: { title: 'दो अनुमति,\nफिर काम शुरू', intro: 'Shorts या Reels खुलते ही रुको आपको एक पल रोकेगा।', p1: '1. Accessibility', p1text: 'इससे पता चलता है कि screen पर short video खुला है। आपका text न save होता है, न कहीं भेजा जाता है।', p1btn: 'Settings खोलें', p2: '2. दूसरे apps के ऊपर दिखना', p2text: 'इससे रोक वाली screen video के ऊपर आ पाती है।', p2btn: 'अनुमति दें', start: 'शुरू करें' },
+      hindi: { title: 'दो अनुमति,\nफिर काम शुरू', intro: 'छोटे वीडियो खुलते ही रुको आपको एक पल रोकेगा।', p1: '1. सुलभता सेवा', p1text: 'इससे पता चलता है कि पर्दे पर छोटा वीडियो खुला है। आपका लिखा हुआ न सहेजा जाता है, न कहीं भेजा जाता है।', p1btn: 'सेटिंग खोलें', p2: '2. दूसरे ऐप के ऊपर दिखना', p2text: 'इससे रोक वाली स्क्रीन वीडियो के ऊपर आ पाती है।', p2btn: 'अनुमति दें', start: 'शुरू करें' },
+      english: { title: 'Two permissions,\nthen you are set', intro: 'Ruko stops you for a moment when Shorts or Reels open.', p1: '1. Accessibility', p1text: 'This tells Ruko a short video is on screen. Your text is never saved or sent.', p1btn: 'Open Settings', p2: '2. Show over other apps', p2text: 'This lets the pause screen appear on top of the video.', p2btn: 'Allow', start: 'Get started' }
+    };
+    const names = [['hinglish', 'Hinglish'], ['hindi', 'हिंदी'], ['english', 'English']];
+    const langs = names.map(([id, name]) => {
+      const on = cur === id;
+      return { name, on, bg: on ? '#15211C' : '#F2F4F1', fg: on ? '#FFFFFF' : '#15211C', pick: () => this.setState({ lang: id }) };
+    });
+    return { t: text[cur], langs, s: { hinglish: '', hindi: 'Hindi', english: 'English' }[cur] };
+  }
+}
+</script>
+</body>
+</html>

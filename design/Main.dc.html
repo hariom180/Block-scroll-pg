@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Ruko Home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400;500;600;800&display=swap">
+<style>body{margin:0}a{color:#15211C;text-decoration:none}a:hover{color:#15211C}</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 40px 24px 24px; display: flex; flex-direction: column; gap: 20px; background: #F2F4F1; color: #15211C; font-family: 'Anek Devanagari', sans-serif">
+  <div style="display: flex; justify-content: space-between; align-items: center">
+    <div style="font-size: 28px; font-weight: 800">{{t.brand}}</div>
+    <a href="Rules{{s}}.dc.html" style="min-height: 44px; display: flex; align-items: center; padding: 0 18px; border: 2px solid #15211C; border-radius: 22px; font-size: 16px; font-weight: 600">{{t.rules}}</a>
+  </div>
+  <div style="background: #15211C; color: #F2F4F1; border-radius: 28px; padding: 28px; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-size: 17px; color: #B9C4BE">{{t.stopped}}</div>
+    <h1 style="margin: 0; font-size: 88px; line-height: 1.1; font-weight: 800; color: #FF7A45; white-space: nowrap">{{t.count}}</h1>
+    <div style="font-size: 17px">{{t.ahead}}</div>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; justify-content: space-between; font-size: 16px"><span style="font-weight: 600">{{t.passes}}</span><span>{{t.left}}</span></div>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <div style="height: 14px; border-radius: 7px; background: #FF5A1F"></div>
+      <div style="height: 14px; border-radius: 7px; background: #FF5A1F"></div>
+      <div style="height: 14px; border-radius: 7px; background: #D5DCD6"></div>
+    </div>
+  </div>
+  <div style="display: flex; flex-direction: column; background: #FFFFFF; border-radius: 24px; padding: 4px 20px">
+    <div style="display: flex; justify-content: space-between; align-items: center; min-height: 60px; border-bottom: 1px solid #E3E8E4"><span style="display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="width: 36px; height: 36px; box-sizing: border-box; border-radius: 10px; border: 2px dashed #55635B; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; color: #55635B">Y</span><span style="font-size: 18px; font-weight: 600">YouTube Shorts</span></span><span style="font-size: 15px; color: #1F6B45; font-weight: 600">{{t.on}}</span></div>
+    <div style="display: flex; justify-content: space-between; align-items: center; min-height: 60px; border-bottom: 1px solid #E3E8E4"><span style="display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="width: 36px; height: 36px; box-sizing: border-box; border-radius: 10px; border: 2px dashed #55635B; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; color: #55635B">I</span><span style="font-size: 18px; font-weight: 600">Instagram Reels</span></span><span style="font-size: 15px; color: #1F6B45; font-weight: 600">{{t.on}}</span></div>
+    <div style="display: flex; justify-content: space-between; align-items: center; min-height: 60px"><span style="display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="width: 36px; height: 36px; box-sizing: border-box; border-radius: 10px; border: 2px dashed #55635B; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; color: #55635B">S</span><span style="font-size: 18px; font-weight: 600">Snapchat Spotlight</span></span><span style="font-size: 15px; color: #55635B">{{t.off}}</span></div>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <div style="font-size: 16px; font-weight: 600">{{t.last}}</div>
+    <div style="font-size: 18px; color: #3E4B44">{{t.quote}}</div>
+  </div>
+  <a href="Pause{{s}}.dc.html" style="margin-top: auto; flex-shrink: 0; min-height: 56px; display: flex; align-items: center; justify-content: center; border-radius: 28px; background: #FF5A1F; font-size: 19px; font-weight: 800">{{t.demo}}</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"uiLang":{"editor":"enum","options":["hinglish","hindi","english"],"default":"hinglish"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const cur = this.props.uiLang || 'hinglish';
+    const text = {
+      hinglish: { brand: 'रुको', rules: 'नियम', stopped: 'आज आप रुके', count: '7 बार', ahead: 'और 2 बार आगे बढ़े', passes: 'आज की छूट', left: '3 में से 1 बाकी', on: 'रोक चालू', off: 'बंद', last: 'पिछली बार आपने लिखा था', quote: '“दोस्त का भेजा video देखना था”', demo: 'रोक वाली screen आज़माएँ' },
+      hindi: { brand: 'रुको', rules: 'नियम', stopped: 'आज आप रुके', count: '7 बार', ahead: 'और 2 बार आगे बढ़े', passes: 'आज की छूट', left: '3 में से 1 बाकी', on: 'रोक चालू', off: 'बंद', last: 'पिछली बार आपने लिखा था', quote: '“दोस्त का भेजा वीडियो देखना था”', demo: 'रोक वाली स्क्रीन आज़माएँ' },
+      english: { brand: 'Ruko', rules: 'Rules', stopped: 'Today you stopped', count: '7 times', ahead: 'and went ahead 2 times', passes: 'Passes today', left: '1 of 3 left', on: 'Blocking', off: 'Off', last: 'Last time you wrote', quote: '“Wanted to see a video my friend sent”', demo: 'Try the pause screen' }
+    };
+    return { t: text[cur], s: { hinglish: '', hindi: 'Hindi', english: 'English' }[cur] };
+  }
+}
+</script>
+</body>
+</html>

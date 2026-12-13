@@ -1,0 +1,63 @@
+{
+  "color": {
+    "oledDark": {
+      "canvas": "#09090D",
+      "card": "#13131A",
+      "elev": "#1C1C26",
+      "glass": "rgba(28,28,38,.85)",
+      "sheet": "rgba(28,28,38,.85)",
+      "border": "#262635",
+      "text": "#F4F4F8",
+      "text2": "#9A9AB0",
+      "pop": "#C8F93B",
+      "onpop": "#09090D",
+      "ai": "#7C5CFF",
+      "aitext": "#B9A6FF",
+      "mint": "#34D399",
+      "rec": "#FF4D6D",
+      "hl": "rgba(200,249,59,.24)",
+      "skel": "#23232F",
+      "skel2": "#343446",
+      "page": "#040406"
+    },
+    "chalkLight": {
+      "canvas": "#F6F5F0",
+      "card": "#FFFFFF",
+      "elev": "#ECEAE2",
+      "glass": "rgba(236,234,226,.9)",
+      "sheet": "rgba(246,245,240,.97)",
+      "border": "#E2E0D6",
+      "text": "#111116",
+      "text2": "#5A5A6E",
+      "pop": "#111116",
+      "onpop": "#C8F93B",
+      "ai": "#6D28D9",
+      "aitext": "#5B21B6",
+      "mint": "#047857",
+      "rec": "#E11D48",
+      "hl": "rgba(124,92,255,.2)",
+      "skel": "#ECEAE2",
+      "skel2": "#F8F7F3",
+      "page": "#E9E7DF"
+    },
+    "brand": {
+      "acidLime": "#C8F93B",
+      "hyperViolet": "#7C5CFF"
+    }
+  },
+  "radius": {
+    "card": 24,
+    "sheetTop": 32,
+    "pill": 999
+  },
+  "font": {
+    "heading": "Plus Jakarta Sans",
+    "body": "Inter",
+    "devanagari": "Noto Sans Devanagari",
+    "headingLetterSpacing": "-0.02em"
+  },
+  "frame": {
+    "width": 390,
+    "height": 844
+  }
+}

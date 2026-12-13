@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <path d="M256 0C60 0 0 60 0 256s60 256 256 256 256-60 256-256S452 0 256 0Z" fill="#F6F5F0"/>
+  <path d="M190 106H322C372 106 406 140 406 190V322C406 372 372 406 322 406H190C140 406 106 372 106 322V190C106 140 140 106 190 106Z" fill="#7C5CFF" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+  <path d="M430 220V292" fill="none" stroke="#7C5CFF" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+  <path d="M176 176L256 256L336 176M256 256L336 336" fill="none" stroke="#C8F93B" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+  <path d="M158 176a18 18 0 1 0 36 0a18 18 0 1 0 -36 0ZM318 176a18 18 0 1 0 36 0a18 18 0 1 0 -36 0ZM318 336a18 18 0 1 0 36 0a18 18 0 1 0 -36 0Z" fill="#C8F93B" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+  <path d="M256 166C267 225 287 245 346 256C287 267 267 287 256 346C245 287 225 267 166 256C225 245 245 225 256 166Z" fill="#C8F93B" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

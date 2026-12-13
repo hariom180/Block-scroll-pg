@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>All screens and states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width:2340px;height:2070px;box-sizing:border-box;padding:48px 49px;background:#040406;color:#F4F4F8;font-family:Inter,sans-serif;display:flex;flex-direction:column;gap:32px">
+  <h1 style="margin:0;font:800 30px/40px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.02em">All screens and states · [App Name]</h1>
+  <div style="display:grid;grid-template-columns:repeat(5,410px);column-gap:48px;row-gap:56px">
+    <sc-for list="{{ screens }}" as="v" hint-placeholder-count="10">
+      <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+        <figcaption style="font:700 16px/28px 'Plus Jakarta Sans',Inter,sans-serif">{{ v.label }}</figcaption>
+        <dc-import name="Main" solo="{{ yes }}" preset="{{ v.preset }}" theme="{{ v.theme }}" hint-size="410px,864px"></dc-import>
+      </figure>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2340,"height":2070}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const screens = [
+      ['1 · Vault, rich list', 'vault', 'dark'],
+      ['1 · Vault, bento grid', 'grid', 'dark'],
+      ['2 · Share sheet, Short with auto-save', 'short', 'dark'],
+      ['2 · Share sheet, Reel with full context', 'reel', 'dark'],
+      ['3 · Search, discovery', 'search', 'dark'],
+      ['3 · Search, live results', 'results', 'dark'],
+      ['4 · Card detail, 3 tools', 'detail', 'dark'],
+      ['5 · Settings and AI quota', 'settings', 'dark'],
+      ['Chalk light, vault', 'vault', 'light'],
+      ['Chalk light, card detail', 'detail', 'light']
+    ].map((s) => ({ label: s[0], preset: s[1], theme: s[2] }));
+    return { yes: true, screens };
+  }
+}
+</script>
+</body>
+</html>

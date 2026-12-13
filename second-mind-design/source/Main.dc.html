@@ -1,0 +1,1311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Second Mind interactive prototype</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+Devanagari:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#7C5CFF}a:hover{color:#6D28D9}
+.t-d{--canvas:#09090D;--card:#13131A;--elev:#1C1C26;--glass:rgba(28,28,38,.85);--sheet:rgba(28,28,38,.85);--border:#262635;--text:#F4F4F8;--text2:#9A9AB0;--pop:#C8F93B;--onpop:#09090D;--ai:#7C5CFF;--aitext:#B9A6FF;--mint:#34D399;--rec:#FF4D6D;--hl:rgba(200,249,59,.24);--skel:#23232F;--skel2:#343446;--page:#040406}
+.t-l{--canvas:#F6F5F0;--card:#FFFFFF;--elev:#ECEAE2;--glass:rgba(236,234,226,.9);--sheet:rgba(246,245,240,.97);--border:#E2E0D6;--text:#111116;--text2:#5A5A6E;--pop:#111116;--onpop:#C8F93B;--ai:#6D28D9;--aitext:#5B21B6;--mint:#047857;--rec:#E11D48;--hl:rgba(124,92,255,.2);--skel:#ECEAE2;--skel2:#F8F7F3;--page:#E9E7DF}
+.pg button,.pg input,.pg textarea{font-family:inherit;color:inherit}
+.pg button{cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .18s cubic-bezier(.3,1.6,.6,1),background-color .18s,border-color .18s}
+.pg button:active{transform:scale(.96)}
+.pg button:focus-visible,.pg input:focus-visible,.pg textarea:focus-visible{outline:2px solid #7C5CFF;outline-offset:2px}
+.pg input::placeholder,.pg textarea::placeholder{color:var(--text2);opacity:1}
+.ns{scrollbar-width:none}.ns::-webkit-scrollbar{display:none}
+.ic{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.hl{background:var(--hl);border-radius:4px;box-shadow:0 0 0 1px var(--hl)}
+.shim{background:linear-gradient(90deg,var(--skel) 0%,var(--skel2) 45%,var(--skel) 90%);background-size:220% 100%;animation:shim 1.4s linear infinite}
+.aiedge{background:linear-gradient(110deg,#7C5CFF,#C8F93B,#7C5CFF,#C8F93B,#7C5CFF);background-size:300% 100%;animation:flow 3s linear infinite}
+.wv{animation:wv .7s ease-in-out infinite alternate;transform-origin:center}
+.sheetin{animation:sheetup .22s cubic-bezier(.2,.9,.25,1.08) both}
+.fadein{animation:fadeup .24s cubic-bezier(.2,.9,.25,1) both}
+.toastin{animation:toast .28s cubic-bezier(.2,1.3,.35,1) both}
+.glow{animation:glow 1.8s ease-in-out infinite}
+.fresh{animation:fresh 2.4s ease-out 1}
+@keyframes shim{from{background-position:120% 0}to{background-position:-100% 0}}
+@keyframes flow{from{background-position:0% 0}to{background-position:150% 0}}
+@keyframes wv{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
+@keyframes sheetup{from{transform:translateY(100%)}to{transform:translateY(0)}}
+@keyframes fadeup{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes toast{from{opacity:0;transform:translateY(-14px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(124,92,255,.55)}50%{box-shadow:0 0 0 6px rgba(124,92,255,0)}}
+@keyframes fresh{0%,45%{box-shadow:0 0 0 2px #C8F93B,0 0 28px rgba(200,249,59,.35)}100%{box-shadow:0 0 0 0 rgba(200,249,59,0)}}
+@media (prefers-reduced-motion:reduce){.shim,.aiedge,.wv,.sheetin,.fadein,.toastin,.glow,.fresh{animation:none}}
+</style>
+</helmet>
+
+<div class="{{ pageClass }}" style="{{ pageStyle }}">
+
+<sc-if value="{{ full }}" hint-placeholder-val="{{ true }}">
+<header style="display:flex;align-items:center;justify-content:space-between;gap:16px;height:48px;flex:none">
+  <div style="width:300px">
+    <div style="font:600 12px Inter,sans-serif;color:var(--text2)">Universal Second Mind · Android UI prototype</div>
+    <h1 style="margin:2px 0 0;font:800 20px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.02em">[App Name]</h1>
+  </div>
+  <div role="group" aria-label="View" style="display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--elev);border:1px solid var(--border)">
+    <button type="button" onClick="{{ goProto }}" aria-pressed="{{ isProtoStr }}" style="{{ segProto }}">Mobile App Prototype</button>
+    <button type="button" onClick="{{ goLab }}" aria-pressed="{{ isLabStr }}" style="{{ segLab }}">Brand &amp; Logo Lab</button>
+  </div>
+  <div style="width:300px;display:flex;justify-content:flex-end">
+    <button type="button" onClick="{{ toggleTheme }}" style="height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--border);background:var(--card);display:flex;align-items:center;gap:8px;font:600 13px Inter,sans-serif">
+      <svg class="ic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ themeIcon }}"></path></svg>
+      <span>{{ themeToggleLabel }}</span>
+    </button>
+  </div>
+</header>
+</sc-if>
+
+<sc-if value="{{ showProto }}" hint-placeholder-val="{{ true }}">
+<div style="{{ rowStyle }}">
+
+<sc-if value="{{ full }}" hint-placeholder-val="{{ true }}">
+<nav aria-label="Jump to a screen" style="width:262px;display:flex;flex-direction:column;gap:6px;align-self:center">
+  <div style="font:700 13px 'Plus Jakarta Sans',Inter,sans-serif;margin:0 0 6px 4px">Screens and states</div>
+  <sc-for list="{{ jumps }}" as="j" hint-placeholder-count="10">
+    <button type="button" onClick="{{ j.go }}" style="{{ j.style }}">
+      <span style="width:18px;font:600 11px Inter,sans-serif;opacity:.65">{{ j.n }}</span><span>{{ j.label }}</span>
+    </button>
+  </sc-for>
+</nav>
+</sc-if>
+
+<div style="width:410px;height:864px;box-sizing:border-box;padding:10px;border-radius:56px;background:#17171D;box-shadow:0 0 0 1px #3A3A48,0 30px 80px rgba(0,0,0,.35);flex:none">
+<main class="{{ themeClass }}" style="position:relative;width:390px;height:844px;border-radius:46px;overflow:hidden;background:var(--canvas);color:var(--text);font-family:Inter,'Noto Sans Devanagari',sans-serif">
+<div aria-hidden="true" style="position:absolute;top:11px;left:189px;width:12px;height:12px;border-radius:50%;background:#000;z-index:60;box-shadow:0 0 0 1px #2a2a33"></div>
+
+<!-- ===== MAIN TABS ===== -->
+<div style="position:absolute;inset:0;display:flex;flex-direction:column">
+
+<sc-if value="{{ isVault }}" hint-placeholder-val="{{ true }}">
+<div style="padding:36px 16px 0;flex:none">
+  <div style="display:flex;align-items:center;gap:10px">
+    <sc-if value="{{ noPreview }}" hint-placeholder-val="{{ true }}">
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true" style="flex:none"><rect x="1.5" y="1.5" width="31" height="31" rx="11" fill="none" stroke="var(--text2)" stroke-width="1.5" stroke-dasharray="4 3.2"></rect><circle cx="17" cy="17" r="5" fill="var(--text2)"></circle></svg>
+    </sc-if>
+    <sc-if value="{{ hasPreview }}" hint-placeholder-val="{{ false }}">
+      <svg width="34" height="34" viewBox="0 0 512 512" aria-hidden="true" style="flex:none"><path d="M256 0C60 0 0 60 0 256s60 256 256 256 256-60 256-256S452 0 256 0Z" fill="{{ tileBg }}" stroke="var(--border)" stroke-width="12"></path><sc-for list="{{ headerMark }}" as="s"><path d="{{ s.d }}" fill="{{ s.f }}" stroke="{{ s.s }}" stroke-width="{{ s.w }}" stroke-linecap="{{ s.c }}" stroke-linejoin="round" transform="{{ s.t }}" opacity="{{ s.o }}"></path></sc-for></svg>
+    </sc-if>
+    <div style="display:flex;align-items:baseline;gap:4px;flex:1;min-width:0">
+      <h2 style="margin:0;font:700 22px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.02em;white-space:nowrap">{{ appName }}</h2>
+      <span aria-hidden="true" style="width:7px;height:7px;border-radius:50%;background:#C8F93B;box-shadow:0 0 0 1px var(--border)"></span>
+    </div>
+    <button type="button" onClick="{{ toggleLayout }}" aria-label="{{ layoutLabel }}" style="width:44px;height:44px;border-radius:999px;border:1px solid var(--border);background:var(--card);display:grid;place-items:center">
+      <svg class="ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ layoutIcon }}"></path></svg>
+    </button>
+    <button type="button" onClick="{{ toggleTheme }}" aria-label="{{ themeToggleLabel }}" style="width:44px;height:44px;border-radius:999px;border:1px solid var(--border);background:var(--card);display:grid;place-items:center">
+      <svg class="ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ themeIcon }}"></path></svg>
+    </button>
+  </div>
+  <div style="font:500 11px Inter,sans-serif;color:var(--text2);margin:6px 0 2px">{{ vaultMeta }}</div>
+</div>
+<div class="ns" role="group" aria-label="Categories" style="display:flex;gap:8px;overflow-x:auto;padding:8px 16px 12px;flex:none">
+  <sc-for list="{{ catChips }}" as="k" hint-placeholder-count="6">
+    <button type="button" onClick="{{ k.pick }}" aria-pressed="{{ k.pressed }}" style="{{ k.style }}"><span style="{{ k.dot }}"></span>{{ k.label }}</button>
+  </sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ isSearch }}" hint-placeholder-val="{{ false }}">
+<div style="padding:40px 16px 0;flex:none">
+  <h2 style="margin:0 0 12px;font:700 24px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.02em">Search</h2>
+  <div style="display:flex;align-items:center;gap:10px;height:52px;padding:0 8px 0 18px;border-radius:999px;background:var(--card);border:1px solid #7C5CFF;box-shadow:0 0 0 4px rgba(124,92,255,.16),0 0 28px rgba(124,92,255,.28)">
+    <svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--aitext)"><path d="{{ i.search }}"></path></svg>
+    <input type="text" aria-label="Search your vault" placeholder="Search tools, songs, voice notes, #tags..." value="{{ query }}" onChange="{{ setQuery }}" style="flex:1;min-width:0;height:100%;border:0;background:transparent;outline:none;font:500 14px Inter,'Noto Sans Devanagari',sans-serif">
+    <sc-if value="{{ hasQuery }}" hint-placeholder-val="{{ false }}">
+      <button type="button" onClick="{{ clearQuery }}" aria-label="Clear search" style="width:44px;height:44px;border:0;border-radius:999px;background:var(--elev);display:grid;place-items:center"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.x }}"></path></svg></button>
+    </sc-if>
+  </div>
+</div>
+<div class="ns" role="group" aria-label="Quick filters" style="display:flex;gap:8px;overflow-x:auto;padding:12px 16px;flex:none">
+  <sc-for list="{{ filterChips }}" as="f" hint-placeholder-count="5">
+    <button type="button" onClick="{{ f.pick }}" aria-pressed="{{ f.pressed }}" style="{{ f.style }}"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ f.icon }}"></path></svg>{{ f.label }}</button>
+  </sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
+<div style="padding:40px 16px 12px;flex:none">
+  <h2 style="margin:0;font:700 24px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.02em">Settings</h2>
+</div>
+</sc-if>
+
+<div class="ns" style="flex:1;min-height:0;overflow-y:auto;padding:0 16px 108px;display:flex;flex-direction:column;gap:12px">
+
+  <sc-if value="{{ showResearch }}" hint-placeholder-val="{{ true }}">
+    <sc-for list="{{ pendingCards }}" as="p" hint-placeholder-count="1">
+      <article class="aiedge fadein" aria-label="AI is researching a new save" style="border-radius:24px;padding:1.5px;flex:none;box-shadow:0 0 26px rgba(124,92,255,.25)">
+        <div style="border-radius:22.5px;background:var(--card);padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <span style="display:flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:999px;background:rgba(124,92,255,.18);color:var(--aitext);font:600 12px Inter,sans-serif">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{ i.sparkle }}"></path></svg>Researching official link...
+            </span>
+            <span style="font:500 11px Inter,sans-serif;color:var(--text2);white-space:nowrap">{{ p.label }}</span>
+          </div>
+          <div class="shim" style="height:14px;width:78%;border-radius:8px"></div>
+          <div class="shim" style="height:10px;width:96%;border-radius:8px"></div>
+          <div class="shim" style="height:10px;width:60%;border-radius:8px"></div>
+        </div>
+      </article>
+    </sc-for>
+  </sc-if>
+
+  <sc-if value="{{ searchIdle }}" hint-placeholder-val="{{ false }}">
+    <div class="fadein" style="display:flex;flex-direction:column;gap:18px">
+      <section>
+        <h3 style="margin:0 0 8px;font:600 12px Inter,sans-serif;color:var(--text2)">Recent searches</h3>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <sc-for list="{{ recents }}" as="r" hint-placeholder-count="4">
+            <button type="button" onClick="{{ r.pick }}" style="height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--border);background:var(--card);display:flex;align-items:center;gap:7px;font:500 12px Inter,sans-serif"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--text2)"><path d="{{ i.clock }}"></path></svg>{{ r.label }}</button>
+          </sc-for>
+        </div>
+      </section>
+      <section>
+        <h3 style="margin:0 0 8px;font:600 12px Inter,sans-serif;color:var(--text2)">Trending in your vault</h3>
+        <div style="display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center">
+          <sc-for list="{{ cloud }}" as="t" hint-placeholder-count="8">
+            <button type="button" onClick="{{ t.pick }}" style="{{ t.style }}">{{ t.label }}</button>
+          </sc-for>
+        </div>
+      </section>
+      <section>
+        <h3 style="margin:0 0 8px;font:600 12px Inter,sans-serif;color:var(--text2)">Quick jump by category</h3>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+          <sc-for list="{{ tiles }}" as="t" hint-placeholder-count="6">
+            <button type="button" onClick="{{ t.pick }}" style="{{ t.style }}">
+              <svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ t.icon }}"></path></svg>
+              <span style="display:flex;justify-content:space-between;align-items:baseline;width:100%"><span style="font:700 14px 'Plus Jakarta Sans',Inter,sans-serif;color:var(--text)">{{ t.label }}</span><span style="font:600 11px Inter,sans-serif">{{ t.count }}</span></span>
+            </button>
+          </sc-for>
+        </div>
+      </section>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ searchActive }}" hint-placeholder-val="{{ false }}">
+    <div aria-live="polite" style="font:500 12px Inter,sans-serif;color:var(--text2)">{{ resultLabel }}</div>
+  </sc-if>
+
+  <sc-if value="{{ showList }}" hint-placeholder-val="{{ true }}">
+    <sc-for list="{{ cards }}" as="c" hint-placeholder-count="3">
+      <article class="{{ c.cls }}" style="position:relative;flex:none;border-radius:24px;background:var(--card);border:1px solid var(--border);padding:12px 16px 16px;display:flex;flex-direction:column;gap:9px">
+        <button type="button" onClick="{{ c.open }}" aria-label="{{ c.openLabel }}" style="position:absolute;inset:0;width:100%;border:0;border-radius:24px;background:transparent;z-index:1"></button>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="{{ c.pill }}"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ c.icon }}"></path></svg>{{ c.catLabel }}</span>
+          <sc-if value="{{ c.verified }}" hint-placeholder-val="{{ false }}">
+            <span style="display:flex;align-items:center;gap:4px;font:600 11px Inter,sans-serif;color:var(--mint);white-space:nowrap"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.verified }}"></path></svg>Verified Link</span>
+          </sc-if>
+          <sc-if value="{{ c.fresh }}" hint-placeholder-val="{{ false }}">
+            <span style="font:700 10px Inter,sans-serif;padding:3px 7px;border-radius:999px;background:#C8F93B;color:#09090D">New</span>
+          </sc-if>
+          <span style="flex:1"></span>
+          <button type="button" onClick="{{ c.pin }}" aria-label="{{ c.pinLabel }}" aria-pressed="{{ c.pinned }}" style="position:relative;z-index:2;width:44px;height:44px;margin:-6px -12px -6px 0;border:0;background:transparent;display:grid;place-items:center">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="{{ c.pinFill }}" stroke="{{ c.pinStroke }}" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="{{ i.bookmark }}"></path></svg>
+          </button>
+        </div>
+        <h3 style="margin:0;font:600 16px/1.32 'Plus Jakarta Sans',Inter,'Noto Sans Devanagari',sans-serif;letter-spacing:-0.02em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden"><sc-for list="{{ c.titleParts }}" as="p"><span class="{{ p.cls }}">{{ p.t }}</span></sc-for></h3>
+        <p style="margin:0;font:400 13.5px/1.45 Inter,'Noto Sans Devanagari',sans-serif;color:var(--text2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden"><sc-for list="{{ c.summaryParts }}" as="p"><span class="{{ p.cls }}">{{ p.t }}</span></sc-for></p>
+        <sc-if value="{{ c.voiceHit }}" hint-placeholder-val="{{ false }}">
+          <div style="font:500 12px/1.5 Inter,'Noto Sans Devanagari',sans-serif;color:var(--aitext);background:rgba(124,92,255,.12);border-radius:12px;padding:7px 10px">Voice note: <sc-for list="{{ c.voiceParts }}" as="p"><span class="{{ p.cls }}">{{ p.t }}</span></sc-for></div>
+        </sc-if>
+        <div style="display:flex;align-items:center;gap:6px;min-height:24px">
+          <div class="ns" style="display:flex;gap:6px;flex:1;min-width:0;overflow:hidden">
+            <sc-for list="{{ c.tags }}" as="t" hint-placeholder-count="3">
+              <span style="font:500 12px Inter,sans-serif;color:var(--text2);background:var(--elev);border-radius:999px;padding:3px 9px;white-space:nowrap"><sc-for list="{{ t.parts }}" as="p"><span class="{{ p.cls }}">{{ p.t }}</span></sc-for></span>
+            </sc-for>
+          </div>
+          <sc-for list="{{ c.badges }}" as="b">
+            <span role="img" aria-label="{{ b.label }}" style="{{ b.style }}"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ b.icon }}"></path></svg></span>
+          </sc-for>
+        </div>
+        <sc-if value="{{ c.multi }}" hint-placeholder-val="{{ false }}">
+          <span style="align-self:flex-start;font:600 12px Inter,sans-serif;color:var(--aitext);background:rgba(124,92,255,.16);border:1px solid rgba(124,92,255,.35);border-radius:999px;padding:4px 11px">{{ c.moreLabel }}</span>
+        </sc-if>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px">
+          <button type="button" onClick="{{ c.go }}" style="position:relative;z-index:2;height:44px;padding:0 18px;border-radius:999px;border:0;background:var(--pop);color:var(--onpop);font:700 13px 'Plus Jakarta Sans',Inter,sans-serif;display:flex;align-items:center;gap:8px">{{ c.cta }}<svg class="ic" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:2.4"><path d="{{ i.ext }}"></path></svg></button>
+          <button type="button" onClick="{{ c.srcGo }}" aria-label="{{ c.srcAria }}" style="position:relative;z-index:2;height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--text2);font:500 12px Inter,sans-serif;display:flex;align-items:center;gap:6px"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ c.srcIcon }}"></path></svg>{{ c.srcLabel }}</button>
+        </div>
+      </article>
+    </sc-for>
+  </sc-if>
+
+  <sc-if value="{{ showGrid }}" hint-placeholder-val="{{ false }}">
+    <div class="fadein" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start">
+      <sc-for list="{{ columns }}" as="col" hint-placeholder-count="2">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <sc-for list="{{ col.items }}" as="c" hint-placeholder-count="3">
+            <article class="{{ c.cls }}" style="position:relative;border-radius:24px;background:var(--card);border:1px solid var(--border);overflow:hidden">
+              <button type="button" onClick="{{ c.open }}" aria-label="{{ c.openLabel }}" style="position:absolute;inset:0;width:100%;border:0;background:transparent;z-index:1;border-radius:24px"></button>
+              <div style="{{ c.thumbBox }}"><svg viewBox="0 0 200 140" preserveAspectRatio="xMidYMid slice" width="100%" height="100%" aria-hidden="true" style="display:block"><sc-for list="{{ c.thumb }}" as="s"><path d="{{ s.d }}" fill="{{ s.f }}" stroke="{{ s.s }}" stroke-width="{{ s.w }}" opacity="{{ s.o }}" stroke-linecap="round" stroke-linejoin="round"></path></sc-for></svg></div>
+              <div style="padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px">
+                <span style="display:flex;align-items:center;gap:6px;font:600 11px Inter,sans-serif;color:var(--text2)"><span style="{{ c.dot }}"></span>{{ c.catLabel }}</span>
+                <h3 style="margin:0;font:700 14px/1.3 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.02em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{ c.title }}</h3>
+                <div style="display:flex;align-items:center;justify-content:space-between">
+                  <span style="display:flex;gap:4px"><sc-for list="{{ c.badges }}" as="b"><span role="img" aria-label="{{ b.label }}" style="{{ b.style }}"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ b.icon }}"></path></svg></span></sc-for></span>
+                  <button type="button" onClick="{{ c.go }}" aria-label="{{ c.cta }}" style="position:relative;z-index:2;width:44px;height:44px;border-radius:999px;border:0;background:var(--pop);color:var(--onpop);display:grid;place-items:center"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:2.4"><path d="{{ i.ext }}"></path></svg></button>
+                </div>
+              </div>
+            </article>
+          </sc-for>
+        </div>
+      </sc-for>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ showEmpty }}" hint-placeholder-val="{{ false }}">
+    <div class="fadein" style="border:1px dashed var(--border);border-radius:24px;padding:36px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px">
+      <svg class="ic" width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--text2)"><path d="{{ emptyIcon }}"></path></svg>
+      <div style="font:700 16px 'Plus Jakarta Sans',Inter,sans-serif">{{ emptyTitle }}</div>
+      <div style="font:400 13px/1.5 Inter,sans-serif;color:var(--text2)">{{ emptyBody }}</div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
+    <section class="fadein" style="flex:none;border-radius:24px;background:var(--card);border:1px solid var(--border);padding:18px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3 style="margin:0;font:600 13px Inter,sans-serif;color:var(--text2)">Daily AI quota</h3>
+        <span style="font:600 11px Inter,sans-serif;color:var(--aitext)">{{ quotaLeft }}</span>
+      </div>
+      <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
+        <span style="font:800 38px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.03em">{{ quotaBig }}</span>
+        <span style="font:500 13px Inter,sans-serif;color:var(--text2)">{{ quotaCaption }}</span>
+      </div>
+      <div role="img" aria-label="{{ quotaAria }}" style="display:flex;gap:4px">
+        <sc-for list="{{ quotaSegs }}" as="q" hint-placeholder-count="10"><span style="{{ q.style }}"></span></sc-for>
+      </div>
+      <button type="button" onClick="{{ togglePro }}" aria-expanded="{{ proOpen }}" style="height:44px;border-radius:999px;border:1px solid rgba(124,92,255,.5);background:rgba(124,92,255,.14);color:var(--aitext);font:700 13px 'Plus Jakarta Sans',Inter,sans-serif">Upgrade to Pro (UPI)</button>
+      <sc-if value="{{ proOpen }}" hint-placeholder-val="{{ false }}">
+        <div class="fadein" style="border-radius:16px;background:var(--elev);padding:14px;display:flex;justify-content:space-between;gap:12px;align-items:center">
+          <div><div style="font:700 14px 'Plus Jakarta Sans',Inter,sans-serif">Pro preview</div><div style="font:400 12px/1.5 Inter,sans-serif;color:var(--text2)">More Smart Saves each day. Price: [to be decided]</div></div>
+          <span style="font:700 12px Inter,sans-serif;border:1px solid var(--border);border-radius:999px;padding:6px 12px;background:var(--card)">UPI</span>
+        </div>
+      </sc-if>
+    </section>
+
+    <section style="flex:none;border-radius:24px;background:var(--card);border:1px solid var(--border);padding:18px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:center;gap:12px">
+        <span style="width:40px;height:40px;border-radius:14px;background:rgba(124,92,255,.16);color:var(--aitext);display:grid;place-items:center;flex:none"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.key }}"></path></svg></span>
+        <div style="flex:1"><h3 style="margin:0;font:700 14px 'Plus Jakarta Sans',Inter,sans-serif">BYOK Gemini API Key</h3><div style="font:400 11px Inter,sans-serif;color:var(--text2)">Bring your own Google AI Studio key</div></div>
+        <button type="button" role="switch" aria-checked="{{ byokStr }}" aria-label="Use my own API key" onClick="{{ toggleByok }}" style="width:52px;height:44px;border:0;background:transparent;padding:0;display:grid;place-items:center"><span style="{{ byokTrack }}"><span style="{{ byokKnob }}"></span></span></button>
+      </div>
+      <sc-if value="{{ byok }}" hint-placeholder-val="{{ false }}">
+        <div class="fadein" style="display:flex;align-items:center;gap:8px;height:48px;border-radius:999px;border:1px solid var(--border);background:var(--canvas);padding:0 4px 0 16px">
+          <input type="{{ keyType }}" aria-label="Gemini API key (demo value)" value="demo-key-not-a-real-one" readonly="{{ yes }}" style="flex:1;min-width:0;border:0;background:transparent;outline:none;font:500 13px Inter,sans-serif;letter-spacing:.06em">
+          <button type="button" onClick="{{ toggleKey }}" aria-label="{{ keyLabel }}" style="width:44px;height:40px;border:0;border-radius:999px;background:var(--elev);display:grid;place-items:center"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.eye }}"></path></svg></button>
+        </div>
+      </sc-if>
+      <div style="display:flex;gap:8px;align-items:center;font:500 11px/1.5 Inter,sans-serif;color:var(--text2)"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--mint)"><path d="{{ i.shield }}"></path></svg>Unlimited personal research · Stored encrypted on-device</div>
+    </section>
+
+    <section style="flex:none;border-radius:24px;background:var(--card);border:1px solid var(--border);padding:18px;display:flex;flex-direction:column;gap:14px">
+      <h3 style="margin:0;font:700 14px 'Plus Jakarta Sans',Inter,sans-serif">Preferences</h3>
+      <sc-for list="{{ prefs }}" as="g" hint-placeholder-count="3">
+        <div>
+          <div style="font:500 12px Inter,sans-serif;color:var(--text2);margin-bottom:6px">{{ g.label }}</div>
+          <div role="group" aria-label="{{ g.label }}" style="display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--canvas);border:1px solid var(--border)">
+            <sc-for list="{{ g.options }}" as="o" hint-placeholder-count="2"><button type="button" onClick="{{ o.pick }}" aria-pressed="{{ o.pressed }}" style="{{ o.style }}">{{ o.label }}</button></sc-for>
+          </div>
+        </div>
+      </sc-for>
+    </section>
+
+    <section style="flex:none;border-radius:24px;background:var(--card);border:1px solid var(--border);padding:18px;display:flex;flex-direction:column;gap:10px">
+      <h3 style="margin:0;font:700 14px 'Plus Jakarta Sans',Inter,sans-serif">Data and vault portability</h3>
+      <button type="button" onClick="{{ exportJson }}" style="height:48px;border-radius:999px;border:1px solid var(--border);background:var(--elev);display:flex;align-items:center;justify-content:center;gap:8px;font:600 13px Inter,sans-serif"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.download }}"></path></svg>Export Vault (JSON)</button>
+      <button type="button" onClick="{{ importJson }}" style="height:48px;border-radius:999px;border:1px solid var(--border);background:transparent;display:flex;align-items:center;justify-content:center;gap:8px;font:600 13px Inter,sans-serif"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.upload }}"></path></svg>Import Backup</button>
+    </section>
+
+    <footer style="flex:none;display:flex;justify-content:center;align-items:center;gap:8px;padding:6px 0 4px;font:500 12px Inter,sans-serif;color:var(--text2)">
+      <sc-if value="{{ noPreview }}" hint-placeholder-val="{{ true }}"><svg width="18" height="18" viewBox="0 0 34 34" aria-hidden="true"><rect x="2" y="2" width="30" height="30" rx="10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="6 4"></rect><circle cx="17" cy="17" r="5" fill="currentColor"></circle></svg></sc-if>
+      <sc-if value="{{ hasPreview }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 0C60 0 0 60 0 256s60 256 256 256 256-60 256-256S452 0 256 0Z" fill="{{ tileBg }}"></path><sc-for list="{{ headerMark }}" as="s"><path d="{{ s.d }}" fill="{{ s.f }}" stroke="{{ s.s }}" stroke-width="{{ s.w }}" stroke-linecap="{{ s.c }}" stroke-linejoin="round" transform="{{ s.t }}" opacity="{{ s.o }}"></path></sc-for></svg></sc-if>
+      <span>{{ appName }} · v1.0</span>
+    </footer>
+  </sc-if>
+</div>
+</div>
+
+<!-- ===== DOCK ===== -->
+<div style="position:absolute;left:16px;right:16px;bottom:16px;display:flex;align-items:center;gap:12px;z-index:10">
+  <nav aria-label="Primary" style="flex:1;height:64px;box-sizing:border-box;padding:6px;border-radius:28px;background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--border);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;box-shadow:0 12px 30px rgba(0,0,0,.25)">
+    <sc-for list="{{ dock }}" as="d" hint-placeholder-count="3">
+      <button type="button" onClick="{{ d.go }}" aria-pressed="{{ d.pressed }}" style="{{ d.style }}"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ d.icon }}"></path></svg><span>{{ d.label }}</span></button>
+    </sc-for>
+  </nav>
+  <sc-if value="{{ isVault }}" hint-placeholder-val="{{ true }}">
+    <button type="button" onClick="{{ openFab }}" aria-label="Quick add" style="width:56px;height:56px;flex:none;border-radius:50%;border:1px solid rgba(9,9,13,.12);background:#C8F93B;color:#09090D;display:grid;place-items:center;box-shadow:0 10px 28px rgba(200,249,59,.38)"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:2.6"><path d="{{ i.plus }}"></path></svg></button>
+  </sc-if>
+</div>
+
+<!-- ===== DETAIL ===== -->
+<sc-if value="{{ detailOpen }}" hint-placeholder-val="{{ false }}">
+<div class="fadein" style="position:absolute;inset:0;z-index:20;background:var(--canvas);display:flex;flex-direction:column">
+  <div style="display:flex;align-items:center;gap:8px;padding:34px 12px 8px;flex:none">
+    <button type="button" onClick="{{ closeDetail }}" aria-label="Back" style="width:44px;height:44px;border-radius:999px;border:1px solid var(--border);background:var(--card);display:grid;place-items:center"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.back }}"></path></svg></button>
+    <span style="flex:1"></span>
+    <button type="button" onClick="{{ d.pin }}" aria-label="{{ d.pinLabel }}" aria-pressed="{{ d.pinned }}" style="width:44px;height:44px;border-radius:999px;border:1px solid var(--border);background:var(--card);display:grid;place-items:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="{{ d.pinFill }}" stroke="{{ d.pinStroke }}" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="{{ i.pin }}"></path></svg></button>
+    <button type="button" onClick="{{ d.share }}" aria-label="Share card" style="width:44px;height:44px;border-radius:999px;border:1px solid var(--border);background:var(--card);display:grid;place-items:center"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.share }}"></path></svg></button>
+    <button type="button" onClick="{{ toggleMenu }}" aria-label="More options" aria-expanded="{{ menuOpen }}" style="width:44px;height:44px;border-radius:999px;border:1px solid var(--border);background:var(--card);display:grid;place-items:center"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="{{ i.more }}"></path></svg></button>
+  </div>
+  <sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+    <div class="fadein" style="position:absolute;top:84px;right:12px;z-index:5;width:220px;padding:6px;border-radius:20px;background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--border);box-shadow:0 18px 40px rgba(0,0,0,.35);display:flex;flex-direction:column">
+      <sc-for list="{{ menu }}" as="m" hint-placeholder-count="3"><button type="button" onClick="{{ m.go }}" style="{{ m.style }}"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ m.icon }}"></path></svg>{{ m.label }}</button></sc-for>
+    </div>
+  </sc-if>
+
+  <div class="ns" style="flex:1;min-height:0;overflow-y:auto;padding:4px 16px 20px;display:flex;flex-direction:column;gap:12px">
+    <section class="{{ d.heroCls }}" style="flex:none;border-radius:24px;padding:1.5px">
+      <div style="border-radius:22.5px;background:var(--card);padding:16px;display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span style="{{ d.pill }}"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ d.icon }}"></path></svg>{{ d.catLabel }}</span>
+          <span style="font:500 11px Inter,sans-serif;color:var(--text2)">{{ d.platform }}</span>
+        </div>
+        <sc-if value="{{ d.busy }}" hint-placeholder-val="{{ false }}">
+          <span style="align-self:flex-start;display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:rgba(124,92,255,.18);color:var(--aitext);font:600 12px Inter,sans-serif"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{ i.sparkle }}"></path></svg>Re-researching with your context...</span>
+        </sc-if>
+        <sc-if value="{{ d.viewing }}" hint-placeholder-val="{{ true }}">
+          <h2 style="margin:0;font:700 22px/1.28 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.02em">{{ d.title }}</h2>
+        </sc-if>
+        <sc-if value="{{ d.editing }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <textarea aria-label="Title" rows="2" value="{{ d.title }}" onChange="{{ d.setTitle }}" style="resize:none;border:1px solid #7C5CFF;border-radius:14px;background:var(--canvas);padding:10px 12px;font:700 18px/1.3 'Plus Jakarta Sans',Inter,sans-serif"></textarea>
+            <button type="button" onClick="{{ d.doneEdit }}" style="align-self:flex-end;height:44px;padding:0 18px;border:0;border-radius:999px;background:var(--pop);color:var(--onpop);font:700 13px Inter,sans-serif">Done editing</button>
+          </div>
+        </sc-if>
+        <span style="{{ d.domainStyle }}"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ d.domainIcon }}"></path></svg>{{ d.domainLabel }}</span>
+        <div style="display:flex;gap:8px">
+          <button type="button" onClick="{{ d.go }}" style="flex:1;height:52px;border:0;border-radius:999px;background:var(--pop);color:var(--onpop);font:700 14px 'Plus Jakarta Sans',Inter,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px">{{ d.heroCta }}<svg class="ic" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:2.4"><path d="{{ i.ext }}"></path></svg></button>
+          <button type="button" onClick="{{ d.copy }}" aria-label="Copy link" style="width:52px;height:52px;border-radius:999px;border:1px solid var(--border);background:var(--elev);display:grid;place-items:center"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.copy }}"></path></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <sc-if value="{{ d.multi }}" hint-placeholder-val="{{ false }}">
+      <section style="flex:none;border-radius:24px;background:var(--card);border:1px solid var(--border);padding:6px 16px">
+        <h3 style="margin:10px 0 4px;font:700 14px 'Plus Jakarta Sans',Inter,sans-serif">{{ d.multiTitle }}</h3>
+        <sc-for list="{{ d.links }}" as="l" hint-placeholder-count="3">
+          <div style="display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--border)">
+            <span style="width:36px;height:36px;border-radius:12px;background:rgba(34,211,238,.14);display:grid;place-items:center;font:700 14px 'Plus Jakarta Sans',Inter,sans-serif;flex:none">{{ l.n }}</span>
+            <div style="flex:1;min-width:0"><div style="font:600 14px 'Plus Jakarta Sans',Inter,sans-serif">{{ l.t }}</div><div style="font:400 12px/1.4 Inter,sans-serif;color:var(--text2)">{{ l.desc }}</div><div style="font:500 11px Inter,sans-serif;color:var(--aitext);margin-top:2px">{{ l.u }}</div></div>
+            <button type="button" onClick="{{ l.go }}" aria-label="{{ l.aria }}" style="height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--border);background:var(--elev);font:700 12px Inter,sans-serif;display:flex;align-items:center;gap:5px;flex:none">Open<svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:2.4"><path d="{{ i.ext }}"></path></svg></button>
+          </div>
+        </sc-for>
+      </section>
+    </sc-if>
+
+    <section style="flex:none;border-radius:24px;background:var(--card);border:1px solid var(--border);padding:16px;display:flex;flex-direction:column;gap:10px">
+      <h3 style="margin:0;display:flex;align-items:center;gap:7px;font:700 14px 'Plus Jakarta Sans',Inter,sans-serif"><svg width="14" height="14" viewBox="0 0 24 24" fill="var(--ai)" aria-hidden="true"><path d="{{ i.sparkle }}"></path></svg>AI summary</h3>
+      <p style="margin:0;font:400 13.5px/1.55 Inter,'Noto Sans Devanagari',sans-serif;color:var(--text2)">{{ d.summary }}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+        <sc-for list="{{ d.tags }}" as="t" hint-placeholder-count="3"><button type="button" onClick="{{ t.remove }}" aria-label="{{ t.aria }}" style="height:44px;padding:0 12px;border:0;border-radius:999px;background:var(--elev);font:500 12px Inter,sans-serif;display:flex;align-items:center;gap:6px">{{ t.label }}<svg class="ic" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--text2)"><path d="{{ i.x }}"></path></svg></button></sc-for>
+        <sc-if value="{{ notAdding }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ startTag }}" style="height:44px;padding:0 14px;border-radius:999px;border:1px dashed var(--text2);background:transparent;font:600 12px Inter,sans-serif">+ Add tag</button></sc-if>
+        <sc-if value="{{ addingTag }}" hint-placeholder-val="{{ false }}">
+          <span style="display:flex;gap:4px;align-items:center"><input type="text" aria-label="New tag" placeholder="new-tag" value="{{ tagDraft }}" onChange="{{ setTag }}" onKeyDown="{{ tagKey }}" style="width:120px;height:44px;box-sizing:border-box;border-radius:999px;border:1px solid #7C5CFF;background:var(--canvas);padding:0 14px;font:500 12px Inter,sans-serif;outline:none"><button type="button" onClick="{{ addTag }}" aria-label="Save tag" style="width:44px;height:44px;border:0;border-radius:999px;background:var(--pop);color:var(--onpop);display:grid;place-items:center"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:2.6"><path d="{{ i.check }}"></path></svg></button></span>
+        </sc-if>
+      </div>
+    </section>
+
+    <h3 style="margin:8px 4px 0;font:700 16px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.02em">Your Context &amp; Guidance</h3>
+
+    <sc-if value="{{ d.hasVoice }}" hint-placeholder-val="{{ true }}">
+      <section style="flex:none;border-radius:24px;background:rgba(124,92,255,.12);border:1px solid rgba(124,92,255,.45);padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span style="display:flex;align-items:center;gap:6px;font:600 12px Inter,sans-serif;color:var(--aitext)"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.mic }}"></path></svg>Voice Guidance</span><span style="font:600 11px Inter,sans-serif;padding:3px 9px;border-radius:999px;background:#7C5CFF;color:#fff">Guided Gemini</span></div>
+        <p style="margin:0;font:500 14px/1.6 Inter,'Noto Sans Devanagari',sans-serif">“{{ d.voice }}”</p>
+      </section>
+    </sc-if>
+    <sc-if value="{{ d.hasShot }}" hint-placeholder-val="{{ true }}">
+      <section style="flex:none;border-radius:24px;background:var(--card);border:1px solid var(--border);padding:12px">
+        <button type="button" onClick="{{ openShot }}" aria-label="Expand attached screenshot" style="display:block;width:100%;height:150px;padding:0;border:0;border-radius:14px;overflow:hidden;background:#000"><svg viewBox="0 0 200 140" preserveAspectRatio="xMidYMid slice" width="100%" height="100%" aria-hidden="true" style="display:block"><sc-for list="{{ d.thumb }}" as="s"><path d="{{ s.d }}" fill="{{ s.f }}" stroke="{{ s.s }}" stroke-width="{{ s.w }}" opacity="{{ s.o }}" stroke-linecap="round" stroke-linejoin="round"></path></sc-for></svg></button>
+        <div style="display:flex;justify-content:space-between;padding:8px 4px 0;font:500 11px Inter,sans-serif;color:var(--text2)"><span>Attached screenshot · Vision ON</span><span>Tap to expand</span></div>
+      </section>
+    </sc-if>
+    <sc-if value="{{ d.hasMeta }}" hint-placeholder-val="{{ false }}">
+      <section style="flex:none;border-radius:24px;background:var(--card);border:1px solid var(--border);padding:6px 16px">
+        <button type="button" onClick="{{ toggleMeta }}" aria-expanded="{{ metaOpen }}" style="width:100%;min-height:48px;border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:space-between;font:600 13px Inter,sans-serif"><span style="display:flex;align-items:center;gap:8px"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--aitext)"><path d="{{ i.clip }}"></path></svg>{{ d.metaLabel }}</span><svg class="ic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ metaChevron }}"></path></svg></button>
+        <sc-if value="{{ metaOpen }}" hint-placeholder-val="{{ false }}"><p class="fadein" style="margin:0 0 12px;font:400 13px/1.6 Inter,sans-serif;color:var(--text2)">{{ d.meta }}</p></sc-if>
+      </section>
+    </sc-if>
+    <sc-if value="{{ d.noContext }}" hint-placeholder-val="{{ false }}">
+      <div style="flex:none;border:1px dashed var(--border);border-radius:24px;padding:18px;font:400 13px/1.5 Inter,sans-serif;color:var(--text2);text-align:center">No voice note, screenshot or summary yet. Add one to help Gemini research this better.</div>
+    </sc-if>
+
+    <section style="flex:none;border-radius:24px;background:var(--card);border:1px solid var(--border);padding:12px 12px 12px 14px;display:flex;align-items:center;gap:12px">
+      <span style="width:40px;height:40px;border-radius:14px;background:var(--elev);display:grid;place-items:center;flex:none"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ d.srcIcon }}"></path></svg></span>
+      <div style="flex:1;min-width:0"><div style="font:500 11px Inter,sans-serif;color:var(--text2)">Original source</div><div style="font:600 13px Inter,sans-serif">{{ d.savedFrom }}</div></div>
+      <button type="button" onClick="{{ d.srcGo }}" aria-label="Open original source" style="width:44px;height:44px;border-radius:999px;border:1px solid var(--border);background:transparent;display:grid;place-items:center"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.ext }}"></path></svg></button>
+    </section>
+  </div>
+  <div style="flex:none;padding:10px 16px 16px;border-top:1px solid var(--border);background:var(--canvas)">
+    <button type="button" onClick="{{ d.enrich }}" style="width:100%;height:52px;border-radius:999px;border:1px solid #7C5CFF;background:rgba(124,92,255,.16);font:700 14px 'Plus Jakarta Sans',Inter,sans-serif;display:flex;align-items:center;justify-content:center;gap:9px"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--aitext)"><path d="{{ i.mic }}"></path></svg>Add Context &amp; Re-Research</button>
+  </div>
+</div>
+</sc-if>
+
+<!-- ===== REEL / SHORT BACKDROP ===== -->
+<sc-if value="{{ reelOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;z-index:30;background:#0d0b16;color:#fff;overflow:hidden">
+  <svg viewBox="0 0 390 844" width="390" height="844" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="position:absolute;inset:0;display:block">
+    <path d="M0 0H390V844H0Z" fill="{{ reel.bg }}"></path>
+    <path d="M-40 190C80 90 220 280 440 130V330C260 440 110 250 -40 360Z" fill="{{ reel.a }}" opacity=".55"></path>
+    <path d="M90 130h210a18 18 0 0 1 18 18v120a18 18 0 0 1-18 18H90a18 18 0 0 1-18-18V148a18 18 0 0 1 18-18Z" fill="#111019" stroke="#fff" stroke-opacity=".18" stroke-width="1.5"></path>
+    <path d="M94 160h90M94 180h150M94 200h120" stroke="#fff" stroke-opacity=".3" stroke-width="8" stroke-linecap="round"></path>
+    <path d="M94 246v0M106 232v28M118 222v48M130 238v16M142 214v64M154 230v32M166 240v12M178 220v52M190 234v24M202 226v40M214 242v8" stroke="{{ reel.b }}" stroke-width="6" stroke-linecap="round"></path>
+    <path d="M250 228h44a12 12 0 0 1 0 36h-44a12 12 0 0 1 0-36Z" fill="#C8F93B"></path>
+    <circle cx="70" cy="660" r="190" fill="{{ reel.a }}" opacity=".25"></circle>
+  </svg>
+  <div style="position:absolute;top:36px;left:20px;font:800 18px 'Plus Jakarta Sans',Inter,sans-serif">{{ reel.kind }}</div>
+  <div aria-hidden="true" style="position:absolute;right:14px;top:330px;display:flex;flex-direction:column;gap:22px;align-items:center">
+    <svg class="ic" width="28" height="28" viewBox="0 0 24 24"><path d="{{ i.heart }}"></path></svg>
+    <svg class="ic" width="28" height="28" viewBox="0 0 24 24"><path d="{{ i.comment }}"></path></svg>
+    <svg class="ic" width="28" height="28" viewBox="0 0 24 24"><path d="{{ i.send }}"></path></svg>
+  </div>
+  <div style="position:absolute;left:18px;right:70px;top:338px">
+    <div style="font:700 14px Inter,sans-serif">{{ reel.handle }}</div>
+    <div style="font:500 14px/1.5 Inter,sans-serif;margin-top:4px">{{ reel.caption }}</div>
+  </div>
+</div>
+</sc-if>
+
+<!-- ===== SHARE SHEET ===== -->
+<sc-if value="{{ sheetOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;justify-content:flex-end">
+  <button type="button" onClick="{{ closeSheet }}" aria-label="Dismiss share sheet" style="position:absolute;inset:0;width:100%;border:0;background:rgba(0,0,0,.48);cursor:default"></button>
+  <section class="sheetin ns" aria-label="Save to vault" style="position:relative;max-height:790px;overflow-y:auto;border-radius:32px 32px 0 0;background:var(--sheet);backdrop-filter:blur(24px) saturate(1.3);-webkit-backdrop-filter:blur(24px) saturate(1.3);border-top:1px solid var(--border);padding:10px 16px 18px;display:flex;flex-direction:column;gap:12px">
+    <div aria-hidden="true" style="width:40px;height:4px;border-radius:99px;background:var(--text2);opacity:.55;align-self:center;flex:none"></div>
+    <div style="display:flex;align-items:center;gap:8px;flex:none">
+      <span style="{{ sh.badgeStyle }}">{{ sh.badge }}</span>
+      <sc-if value="{{ sh.fixedUrl }}" hint-placeholder-val="{{ true }}">
+        <span style="flex:1;min-width:0;height:34px;display:flex;align-items:center;gap:7px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:var(--card);font:500 12px Inter,sans-serif;color:var(--text2)"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.link }}"></path></svg><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ sh.url }}</span></span>
+      </sc-if>
+      <sc-if value="{{ sh.editUrl }}" hint-placeholder-val="{{ false }}">
+        <input type="text" aria-label="Link to save" placeholder="Paste a link..." value="{{ sh.url }}" onChange="{{ setUrl }}" style="flex:1;min-width:0;height:44px;box-sizing:border-box;padding:0 14px;border-radius:999px;border:1px solid var(--border);background:var(--card);font:500 13px Inter,sans-serif">
+      </sc-if>
+      <button type="button" onClick="{{ closeSheet }}" aria-label="Close" style="width:44px;height:44px;flex:none;border:0;border-radius:999px;background:var(--card);display:grid;place-items:center"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.x }}"></path></svg></button>
+    </div>
+
+    <sc-if value="{{ sh.hasStrip }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;flex:none">
+        <sc-if value="{{ sh.shot }}" hint-placeholder-val="{{ false }}">
+          <div class="fadein" style="display:flex;align-items:center;gap:8px;height:60px;padding:0 2px 0 6px;border-radius:18px;background:var(--card);border:1px solid var(--border)">
+            <span style="width:48px;height:48px;border-radius:14px;overflow:hidden;flex:none"><svg viewBox="0 0 200 140" preserveAspectRatio="xMidYMid slice" width="48" height="48" aria-hidden="true" style="display:block"><sc-for list="{{ sh.thumb }}" as="s"><path d="{{ s.d }}" fill="{{ s.f }}" stroke="{{ s.s }}" stroke-width="{{ s.w }}" opacity="{{ s.o }}" stroke-linecap="round" stroke-linejoin="round"></path></sc-for></svg></span>
+            <span style="font:600 12px/1.35 Inter,sans-serif">Screenshot<br><span style="font-weight:500;color:var(--text2)">Vision ON</span></span>
+            <button type="button" onClick="{{ toggleShot }}" aria-label="Remove screenshot" style="width:40px;height:44px;border:0;background:transparent;display:grid;place-items:center"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.x }}"></path></svg></button>
+          </div>
+        </sc-if>
+        <sc-if value="{{ sh.meta }}" hint-placeholder-val="{{ false }}">
+          <div class="fadein" style="display:flex;align-items:center;gap:6px;height:60px;padding:0 2px 0 12px;border-radius:18px;background:rgba(124,92,255,.16);border:1px solid rgba(124,92,255,.45)">
+            <svg class="ic" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--aitext)"><path d="{{ i.clip }}"></path></svg>
+            <span style="font:600 12px/1.35 Inter,sans-serif">Meta AI Summary<br><span style="font-weight:500;color:var(--aitext)">{{ sh.words }}</span></span>
+            <button type="button" onClick="{{ toggleMetaChip }}" aria-label="Remove Meta AI summary" style="width:40px;height:44px;border:0;background:transparent;display:grid;place-items:center"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.x }}"></path></svg></button>
+          </div>
+        </sc-if>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ sh.voiceOn }}" hint-placeholder-val="{{ false }}">
+      <div class="fadein" style="flex:none;border-radius:20px;background:var(--card);border:1px solid rgba(124,92,255,.6);padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 0 22px rgba(124,92,255,.22)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span style="display:flex;align-items:center;gap:6px;font:600 12px Inter,sans-serif;color:var(--text2)"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.mic }}"></path></svg>Voice Guidance</span>
+          <span style="display:flex;align-items:center;gap:4px"><span class="glow" style="display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:#7C5CFF;color:#fff;font:700 11px Inter,sans-serif"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{ i.sparkle }}"></path></svg>Guides Gemini</span><button type="button" onClick="{{ removeVoice }}" aria-label="Remove voice guidance" style="width:36px;height:36px;border:0;background:transparent;display:grid;place-items:center"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ i.x }}"></path></svg></button></span>
+        </div>
+        <sc-if value="{{ sh.recording }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;align-items:center;gap:10px">
+            <span aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:var(--rec);flex:none"></span>
+            <div aria-hidden="true" style="flex:1;display:flex;align-items:center;justify-content:space-between;height:30px">
+              <sc-for list="{{ bars }}" as="b" hint-placeholder-count="30"><span class="wv" style="{{ b.style }}"></span></sc-for>
+            </div>
+            <span style="font:600 11px Inter,sans-serif;color:var(--rec);width:28px;text-align:right">{{ sh.timer }}</span>
+          </div>
+        </sc-if>
+        <textarea aria-label="Voice transcript, editable" rows="2" placeholder="Listening..." value="{{ sh.voiceText }}" onChange="{{ setVoice }}" style="resize:none;width:100%;box-sizing:border-box;border:0;border-radius:12px;background:var(--elev);padding:9px 11px;font:500 13.5px/1.55 Inter,'Noto Sans Devanagari',sans-serif"></textarea>
+      </div>
+    </sc-if>
+
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;flex:none">
+      <sc-for list="{{ helpers }}" as="h" hint-placeholder-count="3">
+        <button type="button" onClick="{{ h.go }}" aria-pressed="{{ h.pressed }}" style="{{ h.style }}"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ h.icon }}"></path></svg><span>{{ h.label }}</span></button>
+      </sc-for>
+    </div>
+
+    <button type="button" onClick="{{ saveNow }}" style="position:relative;flex:none;height:58px;border:0;border-radius:999px;background:var(--pop);color:var(--onpop);font:800 15px 'Plus Jakarta Sans',Inter,sans-serif;display:flex;align-items:center;justify-content:center;gap:12px;box-shadow:0 10px 30px rgba(200,249,59,.22)">
+      <sc-if value="{{ sh.counting }}" hint-placeholder-val="{{ false }}">
+        <span style="position:absolute;left:11px;top:11px;width:36px;height:36px;display:grid;place-items:center">
+          <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true" style="position:absolute;inset:0;transform:rotate(-90deg)"><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="3.5"></circle><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="94.25" stroke-dashoffset="{{ sh.dash }}"></circle></svg>
+          <span style="font:800 12px Inter,sans-serif">{{ sh.secs }}</span>
+        </span>
+      </sc-if>
+      <sc-if value="{{ sh.pausedRing }}" hint-placeholder-val="{{ false }}">
+        <span style="position:absolute;left:11px;top:11px;width:36px;height:36px;border-radius:50%;border:2px dashed currentColor;box-sizing:border-box;display:grid;place-items:center"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="{{ i.pause }}"></path></svg></span>
+      </sc-if>
+      <span>{{ sh.saveLabel }}</span>
+    </button>
+    <div aria-live="polite" style="text-align:center;font:500 11px Inter,sans-serif;color:var(--text2);margin-top:-4px;flex:none">{{ sh.hint }}</div>
+  </section>
+</div>
+</sc-if>
+
+<!-- ===== LIGHTBOX ===== -->
+<sc-if value="{{ shotOpen }}" hint-placeholder-val="{{ false }}">
+<div class="fadein" style="position:absolute;inset:0;z-index:45;background:rgba(0,0,0,.92);display:flex;flex-direction:column;justify-content:center;padding:16px;gap:16px">
+  <div style="border-radius:24px;overflow:hidden;height:420px"><svg viewBox="0 0 200 140" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" role="img" aria-label="Attached screenshot" style="display:block"><sc-for list="{{ d.thumb }}" as="s"><path d="{{ s.d }}" fill="{{ s.f }}" stroke="{{ s.s }}" stroke-width="{{ s.w }}" opacity="{{ s.o }}" stroke-linecap="round" stroke-linejoin="round"></path></sc-for></svg></div>
+  <button type="button" onClick="{{ closeShot }}" style="align-self:center;height:48px;padding:0 26px;border-radius:999px;border:0;background:#C8F93B;color:#09090D;font:700 14px Inter,sans-serif">Close preview</button>
+</div>
+</sc-if>
+
+<!-- ===== TOAST ===== -->
+<sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position:absolute;left:16px;right:16px;top:30px;z-index:55;display:flex;justify-content:center;pointer-events:none">
+  <div class="toastin" style="pointer-events:auto;display:flex;align-items:center;gap:10px;min-height:48px;box-sizing:border-box;padding:6px 8px 6px 14px;border-radius:999px;background:#1C1C26;color:#F4F4F8;border:1px solid #3a3a4d;box-shadow:0 14px 34px rgba(0,0,0,.4);font:600 12.5px/1.35 Inter,sans-serif">
+    <span style="width:22px;height:22px;flex:none;border-radius:50%;background:#C8F93B;color:#09090D;display:grid;place-items:center"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3.2"><path d="{{ i.check }}"></path></svg></span>
+    <span style="padding-right:8px">{{ toastMsg }}</span>
+    <sc-if value="{{ toastHasAction }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ toastGo }}" style="height:36px;padding:0 14px;border:0;border-radius:999px;background:#C8F93B;color:#09090D;font:700 12px Inter,sans-serif;white-space:nowrap">{{ toastAction }}</button></sc-if>
+  </div>
+</div>
+</sc-if>
+</main>
+</div>
+
+<sc-if value="{{ full }}" hint-placeholder-val="{{ true }}">
+<aside aria-label="Prototype controls" style="width:296px;display:flex;flex-direction:column;gap:14px;align-self:center">
+  <section style="border-radius:24px;background:var(--card);border:1px solid var(--border);padding:16px;display:flex;flex-direction:column;gap:10px">
+    <button type="button" onClick="{{ simulate }}" style="min-height:56px;padding:8px 18px;border:0;border-radius:999px;background:#C8F93B;color:#09090D;font:800 14px/1.3 'Plus Jakarta Sans',Inter,sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 10px 26px rgba(200,249,59,.28)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{ i.play }}"></path></svg>Simulate Share from Reel/Short</button>
+    <div role="group" aria-label="Share source" style="display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--canvas);border:1px solid var(--border)">
+      <sc-for list="{{ simSources }}" as="o" hint-placeholder-count="2"><button type="button" onClick="{{ o.pick }}" aria-pressed="{{ o.pressed }}" style="{{ o.style }}">{{ o.label }}</button></sc-for>
+    </div>
+    <div style="font:400 12px/1.5 Inter,sans-serif;color:var(--text2)">Short runs the 3.5s auto-save ring. Reel is a bare link, so the sheet waits for you.</div>
+  </section>
+  <section style="border-radius:24px;background:var(--card);border:1px solid var(--border);padding:16px">
+    <h2 style="margin:0 0 8px;font:700 13px 'Plus Jakarta Sans',Inter,sans-serif">Try this</h2>
+    <ul style="margin:0;padding-left:16px;display:flex;flex-direction:column;gap:6px;font:400 12px/1.5 Inter,sans-serif;color:var(--text2)">
+      <li>Tap Guide AI while the ring runs: it pauses.</li>
+      <li>Save, then watch the research card resolve.</li>
+      <li>Open the 3 Free AI Websites card.</li>
+      <li>Search “lens”, “cafe” or “#editing”.</li>
+      <li>Flip list and grid, then dark and light.</li>
+    </ul>
+  </section>
+  <section style="border-radius:24px;background:var(--card);border:1px solid var(--border);padding:16px;display:flex;flex-direction:column;gap:8px">
+    <h2 style="margin:0;font:700 13px 'Plus Jakarta Sans',Inter,sans-serif">Name and logo: not decided</h2>
+    <div style="font:400 12px/1.5 Inter,sans-serif;color:var(--text2)">{{ previewNote }}</div>
+    <div style="display:flex;gap:8px">
+      <button type="button" onClick="{{ goLab }}" style="flex:1;height:44px;border-radius:999px;border:1px solid var(--border);background:var(--elev);font:700 12px Inter,sans-serif">Open Brand Lab</button>
+      <sc-if value="{{ anyPreview }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ resetBrand }}" style="height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:transparent;font:600 12px Inter,sans-serif">Reset</button></sc-if>
+    </div>
+  </section>
+</aside>
+</sc-if>
+
+</div>
+</sc-if>
+
+<!-- ===== BRAND & LOGO LAB ===== -->
+<sc-if value="{{ isLab }}" hint-placeholder-val="{{ false }}">
+<div class="fadein" style="display:flex;gap:20px;flex:1;min-height:0">
+  <section style="flex:1;min-width:0;display:flex;flex-direction:column;gap:10px">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font:800 22px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.02em">6 icon concepts</h2>
+      <button type="button" onClick="{{ toggleSafe }}" aria-pressed="{{ safe }}" style="height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:var(--card);font:600 12px Inter,sans-serif">{{ safeLabel }}</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+      <sc-for list="{{ concepts }}" as="k" hint-placeholder-count="6">
+        <article style="{{ k.cardStyle }}">
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+            <sc-for list="{{ k.tiles }}" as="tl" hint-placeholder-count="2">
+              <div style="{{ tl.box }}">
+                <svg width="112" height="112" viewBox="0 0 512 512" role="img" aria-label="{{ tl.aria }}" style="display:block">
+                  <path d="M256 0C60 0 0 60 0 256s60 256 256 256 256-60 256-256S452 0 256 0Z" fill="{{ tl.bg }}" stroke="{{ tl.edge }}" stroke-width="5"></path>
+                  <sc-for list="{{ tl.shapes }}" as="s"><path d="{{ s.d }}" fill="{{ s.f }}" stroke="{{ s.s }}" stroke-width="{{ s.w }}" stroke-linecap="{{ s.c }}" stroke-linejoin="round" transform="{{ s.t }}" opacity="{{ s.o }}"></path></sc-for>
+                  <sc-if value="{{ safe }}" hint-placeholder-val="{{ false }}"><circle cx="256" cy="256" r="235" fill="none" stroke="#FF4D6D" stroke-width="5" stroke-dasharray="16 14"></circle></sc-if>
+                </svg>
+                <span style="{{ tl.capStyle }}">{{ tl.cap }}</span>
+              </div>
+            </sc-for>
+          </div>
+          <div>
+            <h3 style="margin:0;font:700 15px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.02em">{{ k.title }}</h3>
+            <p style="margin:3px 0 0;font:400 11.5px/1.45 Inter,sans-serif;color:var(--text2);height:34px">{{ k.idea }}</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="display:flex;align-items:center;gap:8px;height:44px;padding:0 10px;border-radius:14px;border:1px solid var(--border)">
+              <svg width="24" height="24" viewBox="48 48 416 416" role="img" aria-label="Monochrome header mark"><sc-for list="{{ k.mono }}" as="s"><path d="{{ s.d }}" fill="{{ s.f }}" stroke="{{ s.s }}" stroke-width="{{ s.w }}" stroke-linecap="{{ s.c }}" stroke-linejoin="round" transform="{{ s.t }}" opacity="{{ s.o }}"></path></sc-for></svg>
+              <span style="font:500 11px Inter,sans-serif;color:var(--text2)">Mono</span>
+            </span>
+            <button type="button" onClick="{{ k.pick }}" aria-pressed="{{ k.on }}" style="{{ k.btnStyle }}">{{ k.btnLabel }}</button>
+          </div>
+        </article>
+      </sc-for>
+    </div>
+  </section>
+
+  <aside style="width:356px;flex:none;display:flex;flex-direction:column;gap:10px">
+    <h2 style="margin:0;height:44px;display:flex;align-items:center;font:800 22px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.02em">6 name options</h2>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <sc-for list="{{ names }}" as="n" hint-placeholder-count="6">
+        <button type="button" onClick="{{ n.pick }}" aria-pressed="{{ n.on }}" style="{{ n.style }}">
+          <span style="width:96px;flex:none"><span style="display:block;font:800 18px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.02em">{{ n.name }}</span><span style="display:block;font:500 11px 'Noto Sans Devanagari',Inter,sans-serif;opacity:.75">{{ n.sub }}</span></span>
+          <span style="font:400 11.5px/1.45 Inter,sans-serif">{{ n.vibe }}</span>
+        </button>
+      </sc-for>
+    </div>
+    <div style="font:400 10.5px/1.45 Inter,sans-serif;color:var(--text2)">Screened with a quick web search only. This is not a trademark, domain or Play Store clearance.</div>
+
+    <section style="border-radius:24px;border:1px solid var(--border);background:var(--card);padding:12px;display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;font:700 13px 'Plus Jakarta Sans',Inter,sans-serif">Header preview</h3><span style="font:500 11px Inter,sans-serif;color:var(--text2)">{{ pairLabel }}</span></div>
+      <sc-for list="{{ previews }}" as="v" hint-placeholder-count="2">
+        <div style="{{ v.bar }}">
+          <sc-if value="{{ noPreview }}" hint-placeholder-val="{{ true }}"><svg width="30" height="30" viewBox="0 0 34 34" aria-hidden="true"><rect x="1.5" y="1.5" width="31" height="31" rx="11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3.2"></rect><circle cx="17" cy="17" r="5" fill="currentColor"></circle></svg></sc-if>
+          <sc-if value="{{ hasPreview }}" hint-placeholder-val="{{ false }}"><svg width="30" height="30" viewBox="48 48 416 416" aria-hidden="true"><sc-for list="{{ v.shapes }}" as="s"><path d="{{ s.d }}" fill="{{ s.f }}" stroke="{{ s.s }}" stroke-width="{{ s.w }}" stroke-linecap="{{ s.c }}" stroke-linejoin="round" transform="{{ s.t }}" opacity="{{ s.o }}"></path></sc-for></svg></sc-if>
+          <span style="display:flex;align-items:baseline;gap:4px"><span style="font:700 19px 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-0.02em">{{ appName }}</span><span aria-hidden="true" style="width:6px;height:6px;border-radius:50%;background:#C8F93B"></span></span>
+          <span style="flex:1"></span>
+          <span style="font:500 10px Inter,sans-serif;opacity:.7">{{ v.label }}</span>
+        </div>
+      </sc-for>
+      <div style="display:flex;gap:8px">
+        <button type="button" onClick="{{ goProto }}" style="flex:1;height:44px;border:0;border-radius:999px;background:var(--pop);color:var(--onpop);font:700 12px Inter,sans-serif">See it in the prototype</button>
+        <button type="button" onClick="{{ resetBrand }}" style="height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--border);background:transparent;font:600 12px Inter,sans-serif">Reset</button>
+      </div>
+    </section>
+  </aside>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light","system"],"default":"dark"},"preset":{"editor":null},"solo":{"editor":null},"view":{"editor":null},"$preview":{"width":1280,"height":960}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    this._last = Date.now();
+    this._iv = setInterval(() => this.tick(), 100);
+  }
+  componentWillUnmount() { clearInterval(this._iv); }
+
+  baseCards() {
+    const META = 'This reel walks video creators through three AI websites that have free options and work right in the browser. First, remove.bg: upload a photo or a single frame and it cuts out the background in just a few seconds, which is handy for thumbnails and cut-out overlays. Second, CapCut Web: a browser editor where you can trim clips, add auto captions, drop in transitions and export without installing anything. Third, Kling AI: type a prompt or upload a still image and it generates a short AI video clip that you can use as B-roll between talking-head shots. The creator suggests a simple workflow: clean your subject in remove.bg, make filler visuals in Kling AI, then stitch everything together in CapCut Web. Free tiers can have daily limits, watermarks or lower export quality, so check each site before using clips in paid work.';
+    return [
+      { id:'eleven', cat:'sfx', title:'ElevenLabs Sound Effects', summary:'Text prompt se free cinematic whoosh, riser aur video editing SFX generate karne ka AI tool.', source:'yt', verified:true, url:'elevenlabs.io', cta:'Open Website', heroCta:'Open Official Website', tags:['sfx','whoosh','editing'], voice:null, shot:false, meta:null, thumb:'sfx', links:[], pinned:false },
+      { id:'jhol', cat:'song', title:'Jhol — Maanu & Annural Khalid (Slowed)', summary:'Trending aesthetic reel audio — viral transition beat drop at 0:42.', source:'ig', verified:false, url:'open.spotify.com', cta:'Listen on Spotify', heroCta:'Listen on Spotify', tags:['viral-audio','reels','aesthetic'], voice:'Is reel ka gaana dhoondo — slowed version wala — aur Spotify link do.', shot:false, meta:null, thumb:'song', links:[], pinned:false },
+      { id:'ai3', cat:'tool', title:'3 Free AI Websites for Video Creators', summary:'Remove.bg, CapCut Web aur Kling AI — background removal aur AI B-roll ke liye.', source:'ig', verified:false, url:'remove.bg', cta:'Open 3 Links', heroCta:'Open 3 Links', tags:['ai-tools','video-editing','free'], voice:null, shot:true, meta:META, thumb:'tool', pinned:false, links:[
+        { t:'Remove.bg', desc:'Photo ya frame ka background ek click mein hatao.', u:'remove.bg' },
+        { t:'CapCut Web', desc:'Browser mein edit karo: trim, auto captions, export.', u:'capcut.com' },
+        { t:'Kling AI', desc:'Text ya image se short AI B-roll clips banao.', u:'klingai.com' } ] },
+      { id:'roast', cat:'place', title:'Roastery Coffee House, Jaipur', summary:'Aesthetic courtyard cafe for laptop work and signature cold brew.', source:'ig', verified:false, url:'maps.google.com', cta:'Open Maps', heroCta:'Open Maps', tags:['jaipur','cafe','travel'], voice:null, shot:true, meta:null, thumb:'place', links:[], pinned:false },
+      { id:'optics', cat:'study', title:'Ray Optics — Lens Maker Formula', summary:'Sign convention rules aur convex/concave lens derivation quick revision.', source:'shot', verified:false, url:'Saved note', cta:'View Note', heroCta:'View Note', tags:['physics','class12','revision'], voice:'इस screenshot से lens maker formula के sign convention rules निकालकर revision note बना दो।', shot:true, meta:null, thumb:'optics', links:[], pinned:false }
+    ];
+  }
+
+  shortMeta() { return 'This Short lists AI sites every editor should know. The second one is ElevenLabs Sound Effects, where you describe a sound in plain words and get a whoosh, riser or impact to drop on your timeline.'; }
+
+  script(mode) {
+    if (mode === 'yt') return 'सिर्फ़ दूसरे नंबर की AI वेबसाइट का लिंक निकालना और SFX में डालना';
+    if (mode === 'ig') return 'Teeno websites ke direct links nikaal do, aur video editing mein tag karna';
+    return 'Is link ka main tool dhoondo aur ek line mein batao ye kya karta hai';
+  }
+
+  newSheet(mode, extra) {
+    const url = mode === 'yt' ? 'youtube.com/shorts/q7Lk2…' : mode === 'ig' ? 'instagram.com/reel/C9xTe…' : '';
+    return Object.assign({ mode, url, voiceOn:false, recording:false, voiceText:'', recMs:0, script:this.script(mode), meta:false, shot:false, elapsed:0, paused:false, hold:false, forId:null }, extra || {});
+  }
+
+  initial() {
+    const p = this.props || {};
+    const st = { view:p.view || 'proto', theme:p.theme || 'dark', tab:'vault', detailId:null, layout:'list', cat:'all', cards:this.baseCards(), pending:[{ id:'live', label:'Instagram Reel · now' }], sheet:null, sent:null, toast:null, jobs:[], query:'', filters:{}, byok:false, showKey:false, used:6, autosave:'3.5', menuOpen:false, metaOpen:false, shotOpen:false, addingTag:false, tagDraft:'', editing:false, proOpen:false, logo:0, name:'', safe:false, simSource:'yt' };
+    const pre = p.preset;
+    if (pre === 'grid') st.layout = 'grid';
+    if (pre === 'short') { st.sheet = this.newSheet('yt', { elapsed:1400, hold:true }); }
+    if (pre === 'reel') { const s = this.script('ig'); st.sheet = this.newSheet('ig', { voiceOn:true, recording:true, voiceText:s, recMs:3200, meta:true, shot:true, hold:true }); }
+    if (pre === 'search') st.tab = 'search';
+    if (pre === 'results') { st.tab = 'search'; st.query = 'editing'; }
+    if (pre === 'detail') st.detailId = 'ai3';
+    if (pre === 'settings') st.tab = 'settings';
+    return st;
+  }
+
+  s() {
+    if (!this._init) this._init = this.initial();
+    return Object.assign({}, this._init, this.state || {});
+  }
+
+  haptic() { try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {} }
+
+  toast(msg, action, go, ms) { this.setState({ toast:{ msg, action:action || '', go:go || null, until:Date.now() + (ms || 2400) } }); }
+
+  tick() {
+    const s = this.s();
+    const now = Date.now();
+    const step = Math.min(250, now - (this._last || now));
+    this._last = now;
+    const patch = {};
+    const sh = s.sheet;
+    if (sh && !sh.hold) {
+      let n = null;
+      if (sh.mode === 'yt' && s.autosave === '3.5' && !sh.paused) {
+        n = Object.assign({}, sh, { elapsed:sh.elapsed + step });
+        if (n.elapsed >= 3500) { this.save(); return; }
+      }
+      if (sh.recording) {
+        n = n || Object.assign({}, sh);
+        n.recMs = sh.recMs + step;
+        const words = sh.script.split(' ');
+        n.voiceText = words.slice(0, Math.floor(n.recMs / 260)).join(' ');
+        if (n.recMs > words.length * 260 + 900) n.recording = false;
+      }
+      if (n) patch.sheet = n;
+    }
+    if (s.toast && now > s.toast.until) patch.toast = null;
+    const due = s.jobs.filter((j) => now >= j.at);
+    if (due.length) {
+      patch.jobs = s.jobs.filter((j) => now < j.at);
+      let cards = s.cards, pending = s.pending;
+      due.forEach((j) => {
+        if (j.type === 'toVault') {
+          patch.sent = null; patch.tab = 'vault'; patch.detailId = null; patch.cat = 'all';
+        } else if (j.type === 'resolve') {
+          pending = pending.filter((p) => p.id !== j.pid);
+          let card = cards.find((c) => c.id === j.target);
+          if (!card && j.target !== 'web') card = this.baseCards().find((c) => c.id === j.target);
+          if (!card) card = { id:'web' + j.pid, cat:'tool', title:j.host, summary:'Saved from a link. Add a voice note or screenshot to help Gemini research it better.', source:'web', verified:false, url:j.host, cta:'Open Website', heroCta:'Open Website', tags:['saved-link'], voice:null, shot:false, meta:null, thumb:'web', links:[], pinned:false };
+          const up = Object.assign({}, card, { fresh:true, voice:j.ctx.voice || card.voice, meta:j.ctx.meta || card.meta, shot:j.ctx.shot || card.shot });
+          cards = [up].concat(cards.filter((c) => c.id !== up.id).map((c) => Object.assign({}, c, { fresh:false })));
+          patch.sent = null;
+          const msg = j.target === 'eleven' ? 'Link verified: ElevenLabs Sound Effects' : j.target === 'ai3' ? '3 direct links ready' : 'Saved: ' + j.host;
+          patch.toast = { msg, action:'', go:null, until:now + 2600 };
+        } else if (j.type === 'reResearch') {
+          cards = cards.map((c) => c.id === j.id ? Object.assign({}, c, { busy:false }) : c);
+          patch.toast = { msg:'Re-researched with your context', action:'', go:null, until:now + 2400 };
+        }
+      });
+      patch.cards = cards; patch.pending = pending;
+    }
+    if (Object.keys(patch).length) this.setState(patch);
+  }
+
+  openSheet(mode, extra) {
+    this.haptic();
+    this.setState({ view:'proto', sheet:this.newSheet(mode, extra), sent:null, toast:null, menuOpen:false, shotOpen:false, jobs:this.s().jobs.filter((j) => j.type !== 'toVault') });
+  }
+
+  patchSheet(p) {
+    const sh = this.s().sheet;
+    if (sh) this.setState({ sheet:Object.assign({}, sh, { paused:true, hold:false }, p) });
+  }
+
+  save() {
+    const s = this.s();
+    const sh = s.sheet;
+    if (!sh) return;
+    this.haptic();
+    const now = Date.now();
+    if (!s.byok && s.used >= 10) {
+      this.setState({ sheet:null, tab:'settings', detailId:null, toast:{ msg:'Daily free saves used. Add your Gemini key to continue.', action:'', go:null, until:now + 3200 } });
+      return;
+    }
+    const used = s.byok ? s.used : s.used + 1;
+    const voice = sh.voiceOn ? (sh.recording ? sh.script : sh.voiceText) : null;
+    const meta = sh.meta ? (sh.mode === 'yt' ? this.shortMeta() : this.baseCards()[2].meta) : null;
+    const ctx = { voice, meta, shot:sh.shot };
+    if (sh.mode === 'enrich') {
+      const cards = s.cards.map((c) => c.id === sh.forId ? Object.assign({}, c, { voice:sh.voiceOn ? voice : null, meta:sh.meta ? (c.meta || meta) : null, shot:sh.shot, busy:true }) : c);
+      this.setState({ cards, used, sheet:null, jobs:s.jobs.concat([{ type:'reResearch', id:sh.forId, at:now + 3000 }]), toast:{ msg:'Saved — Gemini re-researching...', action:'', go:null, until:now + 2200 } });
+      return;
+    }
+    this._n = (this._n || 0) + 1;
+    const pid = 'p' + this._n;
+    const host = (sh.url || '').replace(/^https?:\/\//, '').split('/')[0] || 'saved-link';
+    const target = sh.mode === 'yt' ? 'eleven' : sh.mode === 'ig' ? 'ai3' : 'web';
+    const label = sh.mode === 'yt' ? 'YouTube Short · now' : sh.mode === 'ig' ? 'Instagram Reel · now' : 'Web · now';
+    const jobs = s.jobs.concat([{ type:'resolve', pid, target, host, ctx, at:now + 5600 }]);
+    const patch = { sheet:null, used, pending:[{ id:pid, label }].concat(s.pending), jobs };
+    if (sh.mode === 'web') {
+      Object.assign(patch, { tab:'vault', detailId:null, cat:'all', toast:{ msg:'Saved — Gemini researching direct link...', action:'', go:null, until:now + 2400 } });
+    } else {
+      jobs.push({ type:'toVault', at:now + 2300 });
+      Object.assign(patch, { sent:sh.mode, toast:{ msg:'Saved — Gemini researching direct link...', action:'Vault', until:now + 2300, go:() => this.setState({ sent:null, tab:'vault', detailId:null, cat:'all', toast:null, jobs:this.s().jobs.filter((j) => j.type !== 'toVault') }) } });
+    }
+    this.setState(patch);
+  }
+
+  updateCard(id, p) { this.setState({ cards:this.s().cards.map((c) => c.id === id ? Object.assign({}, c, p) : c) }); }
+
+  icons() {
+    return {
+      list:'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+      grid:'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z',
+      sun:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8',
+      moon:'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z',
+      bookmark:'M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1z',
+      check:'M5 12.5l4.5 4.5L19 7.5',
+      verified:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8 5.2-5.6',
+      mic:'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21',
+      image:'M5 4h14a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 5 4zM4 17l5-5 4 4 2.5-2.5 4.5 4.5M15.5 8.5h.01',
+      clip:'M9 4.5H7A1.5 1.5 0 0 0 5.5 6v13.5A1.5 1.5 0 0 0 7 21h10a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 17 4.5h-2M9 3h6v3.5H9zM9 11.5h6M9 15.5h4',
+      sparkle:'M12 2c.9 5.6 3.4 8.6 10 10-6.6 1.4-9.1 4.4-10 10-.9-5.6-3.4-8.6-10-10C8.6 10.600 11.100 7.600 12 2z',
+      ext:'M7 17L17 7M8.500 7H17v8.500',
+      search:'M11 4.500a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM16 16l4.500 4.500',
+      x:'M6 6l12 12M18 6L6 18',
+      vault:'M5 4h14a1.500 1.500 0 0 1 1.500 1.500v13A1.500 1.500 0 0 1 19 20H5a1.500 1.500 0 0 1-1.500-1.500v-13A1.500 1.500 0 0 1 5 4zM12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7zM7 20v1.500M17 20v1.500',
+      sliders:'M4 7h9M17 7h3M15 4.800v4.400M4 17h3M11 17h9M9 14.800v4.400',
+      back:'M15 5l-7 7 7 7',
+      share:'M12 15V4M8 7.500L12 3.500l4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7',
+      more:'M5 12h.01M12 12h.01M19 12h.01',
+      copy:'M10 9h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM15 5.500V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h.500',
+      plus:'M12 5v14M5 12h14',
+      heart:'M12 20s-8-4.700-8-10.400A4.400 4.400 0 0 1 12 7a4.400 4.400 0 0 1 8 2.600C20 15.300 12 20 12 20z',
+      comment:'M20 11.500a8 8 0 0 1-11.600 7.100L4 20l1.300-4.200A8 8 0 1 1 20 11.500z',
+      send:'M20.500 3.500l-17 7 7 3 3 7zM10.500 13.500l10-10',
+      link:'M10 14a4.500 4.500 0 0 0 6.400 0l3-3a4.500 4.500 0 0 0-6.400-6.400l-1 1M14 10a4.500 4.500 0 0 0-6.400 0l-3 3a4.500 4.500 0 0 0 6.400 6.400l1-1',
+      pin:'M9 3.500h6l-.800 6 3.300 3.500v1.500h-11V13l3.300-3.500zM12 14.500V21',
+      key:'M8 11a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zM11.200 12.300L20 3.500M16.500 7l2.800 2.800',
+      eye:'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+      shield:'M12 3l7.500 3v5.500c0 4.700-3.200 8-7.500 9.500-4.300-1.500-7.500-4.800-7.500-9.500V6z',
+      download:'M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14',
+      upload:'M12 15V4M7.500 8.500L12 4l4.500 4.500M5 20h14',
+      clock:'M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM12 7.500V12l3 2',
+      play:'M7 4.500l13 7.500-13 7.500z',
+      pause:'M9 6v12M15 6v12',
+      down:'M6 9l6 6 6-6',
+      up:'M6 15l6-6 6 6',
+      edit:'M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16zM13.500 6.500l4 4',
+      trash:'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+      refresh:'M20 11a8 8 0 0 0-14.500-4.500L4 8M4 3.500V8h4.500M4 13a8 8 0 0 0 14.500 4.500L20 16M20 20.500V16h-4.500',
+      phone:'M8 3h8a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 16 21H8a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 8 3zM11 18h2',
+      wave:'M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4',
+      note:'M9 18V5.500l11-2V16M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+      book:'M3.500 5A1.500 1.500 0 0 1 5 4h5a2 2 0 0 1 2 2v14a2 2 0 0 0-2-1.500H3.500zM20.500 5A1.500 1.500 0 0 0 19 4h-5a2 2 0 0 0-2 2v14a2 2 0 0 1 2-1.500h6.500z',
+      map:'M12 21s-7-6-7-11.500a7 7 0 0 1 14 0C19 15 12 21 12 21zM12 7a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z',
+      globe:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3.500 6 3.500 9s-.500 6-3.500 9c-3-3-3.500-6-3.500-9S9 6 12 3z',
+      bag:'M5.500 8h13l-1 12.500h-11zM9 8V7a3 3 0 0 1 6 0v1',
+      all:'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5'
+    };
+  }
+
+  cats() {
+    return {
+      tool:{ label:'Tool / Website', short:'Tools', rgb:'34,211,238', hex:'#22D3EE', ink:'#0E6680', icon:'globe' },
+      app:{ label:'Android App', short:'Apps', rgb:'200,249,59', hex:'#C8F93B', ink:'#3F5700', icon:'phone' },
+      sfx:{ label:'SFX / Audio', short:'SFX', rgb:'167,139,250', hex:'#A78BFA', ink:'#5B21B6', icon:'wave' },
+      song:{ label:'Viral Song', short:'Songs', rgb:'255,92,138', hex:'#FF5C8A', ink:'#A8174C', icon:'note' },
+      study:{ label:'Study / Note', short:'Study', rgb:'251,191,36', hex:'#FBBF24', ink:'#854D0E', icon:'book' },
+      place:{ label:'Place / Travel', short:'Places', rgb:'52,211,153', hex:'#34D399', ink:'#046A4A', icon:'map' },
+      product:{ label:'Product', short:'Products', rgb:'251,146,60', hex:'#FB923C', ink:'#9A3412', icon:'bag' }
+    };
+  }
+
+  thumbs() {
+    const p = (d, f, s, w, o) => ({ d, f:f || 'none', s:s || 'none', w:w || 0, o:o === undefined ? 1 : o });
+    const circ = (x, y, r) => 'M' + (x - r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + (2 * r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + (-2 * r) + ' 0Z';
+    const bg = (c) => p('M0 0H200V140H0Z', c);
+    let wave = '';
+    [6,12,20,10,28,36,18,8,24,40,30,14,22,34,12,26,16,8,20,30,14,6,18,10,8].forEach((h, k) => { wave += 'M' + (28 + k * 6) + ' ' + (80 - h / 1.6) + 'V' + (80 + h / 1.6); });
+    return {
+      sfx:[bg('#1B1236'), p('M30 20h140a10 10 0 0 1 0 20H30a10 10 0 0 1 0-20Z', '#2D2054'), p('M36 30h70', '', '#C9BBFF', 4), p(wave, '', '#A78BFA', 3.4), p('M76 118h48', '', '#C8F93B', 14)],
+      song:[bg('#2B0E1E'), p(circ(100, 66, 44), '#FF5C8A'), p(circ(100, 66, 30), 'none', '#2B0E1E', 2, .5), p(circ(100, 66, 14), '#2B0E1E'), p(circ(100, 66, 4), '#FFD3DF'), p('M46 124h108', '', '#6B2744', 4), p('M46 124h52', '', '#FF5C8A', 4)],
+      tool:[bg('#07202A'), p('M22 26h104a8 8 0 0 1 8 8v62a8 8 0 0 1-8 8H22a8 8 0 0 1-8-8V34a8 8 0 0 1 8-8Z', '#0E3442'), p('M24 36h.1M32 36h.1M40 36h.1', '', '#22D3EE', 4), p('M28 54h60M28 68h84M28 82h46', '', '#3B7F93', 6), p('M112 48h66a8 8 0 0 1 8 8v60a8 8 0 0 1-8 8h-66a8 8 0 0 1-8-8V56a8 8 0 0 1 8-8Z', '#12495A', '#22D3EE', 1.5), p('M130 100l18-26 12 16 8-10 10 20Z', '#22D3EE'), p('M122 66h30', '', '#C8F93B', 6)],
+      place:[bg('#0F2C24'), p('M-10 40L210 70M40 -10L80 150M-10 112L210 96M150 -10L130 150', '', '#1F5445', 10), p('M20 14h34v18H20ZM96 108h30v24H96ZM160 20h28v30h-28Z', '#17402F'), p('M100 98s-28-24-28-46a28 28 0 0 1 56 0c0 22-28 46-28 46Z', '#34D399'), p('M89 44h19v9a9 9 0 0 1-19 0ZM108 47c8 0 8 9 0 9', 'none', '#06251B', 3.4)],
+      optics:[bg('#241B07'), p('M10 70H190', '', '#8A6D1F', 1.5), p('M100 20C122 44 122 96 100 120C78 96 78 44 100 20Z', '#4A3A0C', '#FBBF24', 2), p('M16 44H100L176 100M16 70L176 70M16 96H100L176 40', '', '#FDE68A', 2), p(circ(146, 70, 4), '#C8F93B'), p('M22 14h70M22 128h120', '', '#A8861F', 4)],
+      web:[bg('#161622'), p(circ(100, 70, 40), 'none', '#22D3EE', 2.5), p('M60 70h80M100 30c28 26 28 54 0 80M100 30c-28 26-28 54 0 80', '', '#22D3EE', 2)]
+    };
+  }
+
+  logos() {
+    const circ = (x, y, r) => 'M' + (x - r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + (2 * r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + (-2 * r) + ' 0Z';
+    return [
+      { title:'01 · Neural Vault', idea:'A safe with a spark inside: memory, locked in and wired together.', shapes:[
+        { d:'M190 106H322C372 106 406 140 406 190V322C406 372 372 406 322 406H190C140 406 106 372 106 322V190C106 140 140 106 190 106Z', f:'b', m:'ink' },
+        { d:'M430 220V292', s:'b', w:26, m:'ink' },
+        { d:'M176 176L256 256L336 176M256 256L336 336', s:'a', w:12, o:.6, m:'cut' },
+        { d:circ(176, 176, 18) + circ(336, 176, 18) + circ(336, 336, 18), f:'a', m:'cut' },
+        { d:'M256 166C267 225 287 245 346 256C287 267 267 287 256 346C245 287 225 267 166 256C225 245 245 225 256 166Z', f:'a', m:'cut' } ] },
+      { title:'02 · Tap-Tap Fold', idea:'A bookmark with a folded corner and a double-tap ripple.', shapes:[
+        { d:'M178 88H304L380 164V404C380 424 364 434 348 423L256 360L164 423C148 434 132 424 132 404V134C132 108 152 88 178 88Z', f:'b', m:'ink' },
+        { d:'M304 88L380 164H334C316 164 304 152 304 134Z', f:'a', e:true, m:'cut' },
+        { d:circ(248, 238, 24), f:'a', m:'cut' },
+        { d:circ(248, 238, 52), s:'a', w:15, m:'cut' },
+        { d:circ(248, 238, 82), s:'a', w:9, o:.5, m:'cut' } ] },
+      { title:'03 · Magnet Pin', idea:'Pulls the one useful link out of the noise and pins it.', shapes:[
+        { d:'M148 146V264C148 328 196 378 256 378C316 378 364 328 364 264V146', s:'b', w:82, c:'butt', m:'ink' },
+        { d:'M107 90H189V136H107ZM323 90H405V136H323Z', f:'a', e:true, m:'ink' },
+        { d:'M256 128C287 128 308 151 308 180C308 218 256 264 256 264C256 264 204 218 204 180C204 151 225 128 256 128Z', f:'a', e:true, m:'ink' },
+        { d:circ(256, 180, 17), f:'bg', m:'cut' } ] },
+      { title:'04 · Mind Prism', idea:'Three facets (source, summary, action) folded into one shape.', shapes:[
+        { d:'M256 100L420 392H92Z', s:'e', w:44 },
+        { d:'M256 100L256 296L92 392Z', f:'b', s:'b', w:22, m:'ink' },
+        { d:'M256 100L420 392L256 296Z', f:'b2', s:'b2', w:22, m:'ink' },
+        { d:'M256 296L420 392H92Z', f:'a', s:'a', w:22, m:'ink' },
+        { d:'M256 100V296L92 392M256 296L420 392', s:'bg', w:15, m:'cut' } ] },
+      { title:'05 · Recall Loop', idea:'Save it, let it go, and it loops straight back to you.', shapes:[
+        { d:'M118 364C228 364 388 308 388 208C388 134 324 104 260 116C178 132 140 214 178 282C210 338 290 366 372 364', s:'b', w:50, m:'ink' },
+        { d:circ(118, 364, 34), f:'a', e:true, m:'ink' },
+        { d:'M436 362L366 314V410Z', f:'e', s:'e', w:34 },
+        { d:'M436 362L366 314V410Z', f:'a', s:'a', w:18, m:'ink' } ] },
+      { title:'06 · Stash Capsule', idea:'Cards dropping into a rounded pocket you can always reach into.', shapes:[
+        { d:'M168 120H276C290 120 300 130 300 144V300H144V144C144 130 154 120 168 120Z', f:'a', e:true, t:'rotate(-10 222 210)', m:'ink' },
+        { d:'M254 146H352C366 146 376 156 376 170V300H230V170C230 156 240 146 254 146Z', f:'k', t:'rotate(9 303 223)', m:'ink', ms:14 },
+        { d:'M84 236H428', s:'bg', w:20, m:'cut' },
+        { d:'M96 246H416V300C416 366 366 416 300 416H212C146 416 96 366 96 300Z', f:'b', m:'ink' },
+        { d:'M204 310H308', s:'a', w:24, m:'cut' } ] }
+    ];
+  }
+
+  names() {
+    return [
+      { name:'Yaad', sub:'याद · 1 syllable', vibe:'“Memory”, as in yaad rakh lo. Warm, desi, easy to say anywhere.' },
+      { name:'Snag', sub:'1 syllable', vibe:'Grab it mid-scroll before the feed swallows it. Punchy and global.' },
+      { name:'Wapas', sub:'वापस · 2 syllables', vibe:'“Come back”: what you saved returns the moment you need it.' },
+      { name:'Dabba', sub:'डब्बा · 2 syllables', vibe:'The tiffin box of your internet: toss it in, open it hungry.' },
+      { name:'Mila', sub:'मिला · 2 syllables', vibe:'“Found it!” as in mil gaya. The feeling of instant recall.' },
+      { name:'Nabb', sub:'1 syllable · coined', vibe:'A twist on nab: quick, quiet and a little cheeky.' }
+    ];
+  }
+
+  paint(shapes, ctx, mono) {
+    const col = (role) => !role ? 'none' : ctx[role];
+    const out = [];
+    shapes.forEach((h) => {
+      let f = col(h.f), s = col(h.s), w = h.w || 0;
+      if (mono) {
+        if (!h.m) return;
+        const c = h.m === 'cut' ? ctx.bg : ctx.ink;
+        f = h.f ? c : 'none'; s = h.s ? c : 'none';
+        if (h.ms) { s = ctx.bg; w = h.ms; }
+      } else if (h.e && ctx.e !== 'none') { s = ctx.e; w = 8; }
+      if ((h.f === 'e' || h.s === 'e') && ctx.e === 'none') return;
+      out.push({ d:h.d, f, s, w, c:h.c || 'round', t:h.t || '', o:mono ? 1 : (h.o === undefined ? 1 : h.o) });
+    });
+    return out;
+  }
+
+  pal(dark) {
+    return dark ? { a:'#C8F93B', b:'#7C5CFF', b2:'#5436C9', k:'#F4F4F8', bg:'#09090D', e:'none' } : { a:'#C8F93B', b:'#7C5CFF', b2:'#5436C9', k:'#111116', bg:'#F6F5F0', e:'#111116' };
+  }
+
+  parts(text, terms) {
+    if (!terms.length) return [{ t:text, cls:'' }];
+    const esc = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return String(text).split(new RegExp('(' + esc.join('|') + ')', 'ig')).filter((x) => x !== '').map((x) => ({ t:x, cls:terms.indexOf(x.toLowerCase()) >= 0 ? 'hl' : '' }));
+  }
+
+  seg(on) {
+    return 'flex:1;min-height:44px;padding:0 14px;border:0;border-radius:999px;font:700 12px Inter,sans-serif;white-space:nowrap;' + (on ? 'background:var(--pop);color:var(--onpop)' : 'background:transparent;color:var(--text2)');
+  }
+
+  chip(on) {
+    return 'flex:none;height:44px;padding:0 15px;border-radius:999px;display:flex;align-items:center;gap:7px;font:600 12px Inter,sans-serif;white-space:nowrap;' + (on ? 'background:var(--pop);color:var(--onpop);border:1px solid var(--pop)' : 'background:var(--card);color:var(--text);border:1px solid var(--border)');
+  }
+
+  renderVals() {
+    const s = this.s();
+    const solo = !!(this.props && this.props.solo);
+    const I = this.icons();
+    const CATS = this.cats();
+    const THUMBS = this.thumbs();
+    const LOGOS = this.logos();
+    let theme = s.theme;
+    if (theme === 'system') { try { theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; } catch (e) { theme = 'dark'; } }
+    const dark = theme === 'dark';
+    const set = (p) => () => this.setState(p);
+    const flip = () => { this.haptic(); this.setState({ theme:dark ? 'light' : 'dark' }); };
+
+    const terms = s.tab === 'search' ? s.query.toLowerCase().replace(/#/g, ' ').split(/\s+/).filter(Boolean) : [];
+    const pillFor = (k) => 'display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:999px;font:600 12px Inter,sans-serif;white-space:nowrap;background:rgba(' + CATS[k].rgb + ',' + (dark ? '.15' : '.2') + ');color:' + (dark ? CATS[k].hex : CATS[k].ink);
+    const badge = (color) => 'width:24px;height:24px;flex:none;border-radius:999px;display:grid;place-items:center;background:var(--elev);color:' + color;
+    const srcName = { yt:'Short', ig:'Reel', shot:'Screenshot', web:'Web' };
+    const platform = { yt:'YouTube Short', ig:'Instagram Reel', shot:'Screenshot', web:'Web' };
+    const srcIcon = { yt:I.play, ig:I.play, shot:I.image, web:I.globe };
+
+    const vm = (c) => {
+      const open = () => this.setState({ detailId:c.id, menuOpen:false, metaOpen:false, editing:false, addingTag:false, shotOpen:false });
+      const go = () => { this.haptic(); if (c.links.length > 1) open(); else if (c.source === 'shot') open(); else this.toast('Prototype: would open ' + c.url); };
+      const badges = [];
+      if (c.voice) badges.push({ label:'Has voice guidance', icon:I.mic, style:badge('var(--aitext)') });
+      if (c.shot) badges.push({ label:'Has screenshot', icon:I.image, style:badge('var(--text)') });
+      if (c.meta) badges.push({ label:'Has Meta AI summary', icon:I.clip, style:badge('var(--aitext)') });
+      const voiceHit = !!(c.voice && terms.some((t) => c.voice.toLowerCase().indexOf(t) >= 0));
+      return {
+        id:c.id, open, go, openLabel:'Open details for ' + c.title,
+        cls:c.fresh ? 'fresh' : 'fadein', fresh:!!c.fresh,
+        catLabel:CATS[c.cat].label, icon:I[CATS[c.cat].icon], pill:pillFor(c.cat),
+        dot:'width:7px;height:7px;border-radius:50%;flex:none;background:' + (dark ? CATS[c.cat].hex : CATS[c.cat].ink),
+        verified:c.verified, title:c.title, titleParts:this.parts(c.title, terms), summaryParts:this.parts(c.summary, terms),
+        tags:c.tags.map((t) => ({ parts:this.parts('#' + t, terms) })),
+        badges, voiceHit, voiceParts:voiceHit ? this.parts(c.voice, terms) : [],
+        multi:c.links.length > 1, moreLabel:'+' + (c.links.length - 1) + ' more tools inside',
+        cta:c.cta, srcLabel:srcName[c.source], srcIcon:srcIcon[c.source], srcAria:'Open original ' + platform[c.source],
+        srcGo:() => this.toast('Prototype: would open the original ' + platform[c.source]),
+        pinned:c.pinned ? 'true' : 'false', pinLabel:c.pinned ? 'Remove bookmark' : 'Bookmark',
+        pinFill:c.pinned ? (dark ? '#C8F93B' : '#111116') : 'none', pinStroke:c.pinned ? (dark ? '#C8F93B' : '#111116') : (dark ? '#9A9AB0' : '#5A5A6E'),
+        pin:() => { this.haptic(); this.updateCard(c.id, { pinned:!c.pinned }); },
+        thumb:THUMBS[c.thumb],
+        thumbBox:'height:' + ({ sfx:104, song:136, tool:128, place:100, optics:118, web:100 }[c.thumb]) + 'px;overflow:hidden'
+      };
+    };
+
+    const isSearch = s.tab === 'search';
+    const activeFilters = Object.keys(s.filters).filter((k) => s.filters[k]);
+    const searchActive = isSearch && (terms.length > 0 || activeFilters.length > 0);
+    const tests = { verified:(c) => c.verified, voice:(c) => !!c.voice, shot:(c) => c.shot, ig:(c) => c.source === 'ig', yt:(c) => c.source === 'yt', multi:(c) => c.links.length > 1 };
+    let list = [];
+    if (s.tab === 'vault') list = s.cards.filter((c) => s.cat === 'all' || c.cat === s.cat);
+    else if (searchActive) list = s.cards.filter((c) => {
+      const hay = (c.title + ' ' + c.summary + ' ' + c.tags.join(' ') + ' ' + (c.voice || '')).toLowerCase();
+      return terms.every((t) => hay.indexOf(t) >= 0) && activeFilters.every((k) => tests[k](c));
+    });
+    const cards = list.map(vm);
+    const isVault = s.tab === 'vault';
+    const showGrid = isVault && s.layout === 'grid' && cards.length > 0;
+    const showList = (isVault && s.layout === 'list' && cards.length > 0) || (searchActive && cards.length > 0);
+    const showResearch = isVault && (s.cat === 'all') && s.pending.length > 0;
+    const showEmpty = (isVault || searchActive) && cards.length === 0;
+
+    const catKeys = ['all','tool','app','sfx','song','study','place','product'];
+    const catChips = catKeys.map((k) => ({
+      label:k === 'all' ? 'All' : CATS[k].short, pressed:s.cat === k ? 'true' : 'false', style:this.chip(s.cat === k),
+      dot:k === 'all' ? 'display:none' : 'width:7px;height:7px;border-radius:50%;background:' + (s.cat === k ? 'currentColor' : (dark ? CATS[k].hex : CATS[k].ink)),
+      pick:set({ cat:k })
+    }));
+
+    const fdefs = [['verified','Verified Links','verified'],['voice','Voice Guided','mic'],['shot','Screenshots','image'],['ig','Instagram','play'],['yt','YouTube','play'],['multi','Multi-Tool','all']];
+    const filterChips = fdefs.map((f) => ({ label:f[1], icon:I[f[2]], pressed:s.filters[f[0]] ? 'true' : 'false', style:this.chip(!!s.filters[f[0]]), pick:() => this.setState({ filters:Object.assign({}, s.filters, { [f[0]]:!s.filters[f[0]] }) }) }));
+
+    const recents = ['whoosh sfx','jaipur cafe','lens formula','kling'].map((r) => ({ label:r, pick:set({ query:r }) }));
+    const cloud = [['editing',18],['ai-tools',17],['viral-audio',15],['jaipur',14],['physics',13],['free',12],['whoosh',12],['travel',13],['reels',12]].map((t) => ({ label:'#' + t[0], pick:set({ query:t[0] }), style:'min-height:44px;padding:0 6px;border:0;background:transparent;font:700 ' + t[1] + "px 'Plus Jakarta Sans',Inter,sans-serif;color:" + (t[1] > 15 ? 'var(--text)' : t[1] > 12 ? 'var(--aitext)' : 'var(--text2)') }));
+    const tiles = ['sfx','song','tool','place','study','app'].map((k) => {
+      const n = s.cards.filter((c) => c.cat === k).length;
+      return { label:CATS[k].short, icon:I[CATS[k].icon], count:n + (n === 1 ? ' save' : ' saves'), pick:set({ tab:'vault', cat:k }), style:'min-height:82px;padding:12px 14px;border-radius:20px;border:1px solid rgba(' + CATS[k].rgb + ',.4);background:rgba(' + CATS[k].rgb + ',.12);display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:8px;text-align:left;color:' + (dark ? CATS[k].hex : CATS[k].ink) };
+    });
+
+    const dock = [['vault','Vault','vault'],['search','Search','search'],['settings','Settings','sliders']].map((d) => {
+      const on = s.tab === d[0];
+      return { label:d[1], icon:I[d[2]], pressed:on ? 'true' : 'false', go:() => { this.haptic(); this.setState({ tab:d[0], detailId:null, menuOpen:false }); }, style:'border:0;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:600 11px Inter,sans-serif;' + (on ? 'background:var(--pop);color:var(--onpop)' : 'background:transparent;color:var(--text2)') };
+    });
+
+    // detail
+    const dc = s.cards.find((c) => c.id === s.detailId);
+    let d = { thumb:THUMBS.sfx, links:[], tags:[] };
+    let menu = [];
+    if (dc) {
+      const base = vm(dc);
+      const n = dc.links.length;
+      d = Object.assign({}, base, {
+        heroCls:dc.busy ? 'aiedge' : '', busy:!!dc.busy, platform:platform[dc.source] + ' · Dec 13',
+        viewing:!s.editing, editing:s.editing,
+        setTitle:(e) => this.updateCard(dc.id, { title:e.target.value }), doneEdit:set({ editing:false }),
+        domainLabel:dc.verified ? 'Verified Direct Link · ' + dc.url : n > 1 ? n + ' direct links inside' : dc.source === 'shot' ? 'Saved note from screenshot' : 'Direct link · ' + dc.url,
+        domainIcon:dc.verified ? I.verified : dc.source === 'shot' ? I.image : I.link,
+        domainStyle:'align-self:flex-start;display:flex;align-items:center;gap:6px;min-height:28px;padding:0 11px;border-radius:999px;font:600 12px Inter,sans-serif;border:1px solid ' + (dc.verified ? 'var(--mint);color:var(--mint)' : 'var(--border);color:var(--text2)'),
+        heroCta:dc.heroCta,
+        go:() => { this.haptic(); this.toast(n > 1 ? 'Prototype: would open all ' + n + ' links' : dc.source === 'shot' ? 'Prototype: would open the note' : 'Prototype: would open ' + dc.url); },
+        copy:() => {
+          const what = n > 1 ? dc.links.map((l) => l.u).join(', ') : dc.url;
+          const fail = () => this.toast('Copy is blocked here: ' + what);
+          try { navigator.clipboard.writeText(what).then(() => this.toast('Link copied'), fail); } catch (e) { fail(); }
+        },
+        share:() => this.toast('Prototype: would share this card'),
+        multi:n > 1, multiTitle:n + ' tools in this Reel',
+        links:dc.links.map((l, k) => Object.assign({}, l, { n:k + 1, aria:'Open ' + l.t, go:() => this.toast('Prototype: would open ' + l.u) })),
+        summary:dc.summary,
+        tags:dc.tags.map((t) => ({ label:'#' + t, aria:'Remove tag ' + t, remove:() => this.updateCard(dc.id, { tags:dc.tags.filter((x) => x !== t) }) })),
+        hasVoice:!!dc.voice, voice:dc.voice, hasShot:dc.shot, hasMeta:!!dc.meta, meta:dc.meta,
+        metaLabel:dc.meta ? 'Meta AI Summary · ' + dc.meta.split(/\s+/).length + ' words' : '',
+        noContext:!dc.voice && !dc.shot && !dc.meta,
+        savedFrom:'Saved from ' + platform[dc.source] + ' · Dec 13',
+        enrich:() => this.openSheet('enrich', { forId:dc.id, url:dc.url, voiceOn:!!dc.voice, voiceText:dc.voice || '', meta:!!dc.meta, shot:dc.shot })
+      });
+      menu = [
+        { label:'Re-Research with AI', icon:I.refresh, go:() => { this.haptic(); this.setState({ menuOpen:false, cards:s.cards.map((c) => c.id === dc.id ? Object.assign({}, c, { busy:true }) : c), jobs:s.jobs.concat([{ type:'reResearch', id:dc.id, at:Date.now() + 3000 }]) }); } },
+        { label:'Edit', icon:I.edit, go:set({ menuOpen:false, editing:true }) },
+        { label:'Delete', icon:I.trash, go:() => {
+          const before = s.cards;
+          this.setState({ menuOpen:false, detailId:null, cards:s.cards.filter((c) => c.id !== dc.id), toast:{ msg:'Card deleted', action:'Undo', until:Date.now() + 4000, go:() => this.setState({ cards:before, toast:null }) } });
+        } }
+      ].map((m) => Object.assign(m, { style:'display:flex;align-items:center;gap:10px;height:46px;padding:0 12px;border:0;border-radius:14px;background:transparent;text-align:left;font:600 13px Inter,sans-serif;' + (m.label === 'Delete' ? 'color:var(--rec)' : '') }));
+    }
+    const addTag = () => {
+      const t = s.tagDraft.trim().replace(/^#/, '').replace(/\s+/g, '-').toLowerCase();
+      if (dc && t && dc.tags.indexOf(t) < 0) this.setState({ cards:s.cards.map((c) => c.id === dc.id ? Object.assign({}, c, { tags:c.tags.concat([t]) }) : c), addingTag:false, tagDraft:'' });
+      else this.setState({ addingTag:false, tagDraft:'' });
+    };
+
+    // sheet
+    const raw = s.sheet;
+    let sh = { thumb:THUMBS.tool };
+    let helpers = [];
+    let bars = [];
+    if (raw) {
+      const isYt = raw.mode === 'yt';
+      const counting = isYt && s.autosave === '3.5' && !raw.paused;
+      const left = Math.max(0, 3500 - raw.elapsed);
+      const bare = raw.mode === 'ig' && !raw.voiceOn && !raw.meta && !raw.shot;
+      const target = raw.mode === 'enrich' ? s.cards.find((c) => c.id === raw.forId) : null;
+      const badgeText = { yt:'YouTube Short', ig:'Instagram Reel', web:'Web', enrich:'Re-Research' }[raw.mode];
+      const tone = { yt:'255,77,109', ig:'255,92,138', web:'34,211,238', enrich:'124,92,255' }[raw.mode];
+      const metaText = isYt ? this.shortMeta() : (target && target.meta) || this.baseCards()[2].meta;
+      sh = {
+        badge:badgeText, badgeStyle:'flex:none;height:34px;display:flex;align-items:center;padding:0 12px;border-radius:999px;font:700 11px Inter,sans-serif;background:rgba(' + tone + ',.18);border:1px solid rgba(' + tone + ',.5)',
+        url:raw.url, fixedUrl:raw.mode !== 'web', editUrl:raw.mode === 'web',
+        hasStrip:raw.shot || raw.meta, shot:raw.shot, meta:raw.meta, words:metaText.split(/\s+/).length + ' words',
+        thumb:THUMBS[target ? target.thumb : isYt ? 'sfx' : raw.mode === 'ig' ? 'tool' : 'web'],
+        voiceOn:raw.voiceOn, recording:raw.recording, voiceText:raw.voiceText,
+        timer:'0:0' + Math.min(9, Math.floor(raw.recMs / 1000)),
+        counting, pausedRing:isYt && s.autosave === '3.5' && raw.paused,
+        dash:(94.25 * (raw.elapsed / 3500)).toFixed(1), secs:Math.ceil(left / 1000),
+        saveLabel:raw.mode === 'enrich' ? 'Save & Re-Research' : 'Save to Vault',
+        hint:counting ? 'Auto-saves in ' + (left / 1000).toFixed(1) + 's · tap any chip to pause'
+          : isYt && s.autosave === '3.5' ? 'Auto-save paused. Add what you like, then save.'
+          : bare ? 'No countdown. A voice note or screenshot helps Gemini find the right link.'
+          : raw.mode === 'web' ? 'Add a link, note or screenshot, then save.' : 'Ready when you are.'
+      };
+      const chipStyle = (on, live) => 'height:64px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font:700 12px Inter,sans-serif;' + (live ? 'background:rgba(255,77,109,.18);border:1px solid var(--rec);color:var(--rec)' : on ? 'background:rgba(124,92,255,.2);border:1px solid #7C5CFF' : bare ? 'background:var(--card);border:1.5px dashed var(--text2)' : 'background:var(--card);border:1px solid var(--border)');
+      helpers = [
+        { label:raw.recording ? 'Stop' : 'Guide AI', icon:I.mic, pressed:raw.voiceOn ? 'true' : 'false', style:chipStyle(raw.voiceOn, raw.recording), go:() => {
+          this.haptic();
+          const cur = this.s().sheet;
+          if (cur.recording) this.patchSheet({ recording:false, voiceText:cur.voiceText || cur.script });
+          else if (cur.voiceOn) this.patchSheet({ voiceOn:false, voiceText:'', recMs:0 });
+          else this.patchSheet({ voiceOn:true, recording:true, voiceText:'', recMs:0 });
+        } },
+        { label:'Paste Summary', icon:I.clip, pressed:raw.meta ? 'true' : 'false', style:chipStyle(raw.meta), go:() => { this.haptic(); this.patchSheet({ meta:!this.s().sheet.meta }); } },
+        { label:'Screenshot', icon:I.image, pressed:raw.shot ? 'true' : 'false', style:chipStyle(raw.shot), go:() => { this.haptic(); this.patchSheet({ shot:!this.s().sheet.shot }); } }
+      ];
+      if (raw.recording) {
+        const hs = [10,18,26,14,22,30,16,24,12,28,20,30,14,22,18,26,10,24,30,16,20,12,26,18,28,14,22,10];
+        bars = hs.map((h, k) => ({ style:'width:4px;height:' + h + 'px;border-radius:4px;background:var(--rec);animation-delay:-' + ((k * 137) % 700) + 'ms;animation-duration:' + (520 + (k % 5) * 90) + 'ms' }));
+      }
+    }
+    const reelMode = raw && (raw.mode === 'yt' || raw.mode === 'ig') ? raw.mode : s.sent;
+    const reel = reelMode === 'ig'
+      ? { kind:'Reels', bg:'#1A0E1C', a:'#FF5C8A', b:'#22D3EE', handle:'@frames.daily', caption:'Free AI websites for video creators. Save this one.' }
+      : { kind:'Shorts', bg:'#0F1020', a:'#7C5CFF', b:'#A78BFA', handle:'@edit.bench', caption:'3 AI sites every editor should know' };
+
+    // brand
+    const logoIdx = s.logo - 1;
+    const hasPreview = s.logo > 0;
+    const appName = s.name || '[App Name]';
+    const headerCtx = this.pal(dark);
+    headerCtx.bg = dark ? '#09090D' : '#F6F5F0';
+    const headerMark = hasPreview ? this.paint(LOGOS[logoIdx].shapes, headerCtx) : [];
+    const concepts = LOGOS.map((L, k) => {
+      const on = s.logo === k + 1;
+      const tile = (isDark) => ({
+        bg:isDark ? '#09090D' : '#F6F5F0', edge:isDark ? '#3A3A4C' : '#CFCCC0',
+        shapes:this.paint(L.shapes, this.pal(isDark)), cap:isDark ? 'OLED' : 'Chalk', aria:L.title + (isDark ? ' on OLED dark' : ' on chalk light'),
+        box:'display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0 5px;border-radius:16px;background:' + (isDark ? '#000000' : '#FFFFFF') + ';border:1px solid var(--border)',
+        capStyle:'font:600 10px Inter,sans-serif;color:' + (isDark ? '#9A9AB0' : '#5A5A6E')
+      });
+      const ink = dark ? '#F4F4F8' : '#111116';
+      const monoCtx = { ink, bg:dark ? '#13131A' : '#FFFFFF', e:'none', a:ink, b:ink, b2:ink, k:ink };
+      return {
+        title:L.title, idea:L.idea, tiles:[tile(true), tile(false)], mono:this.paint(L.shapes, monoCtx, true),
+        on:on ? 'true' : 'false', btnLabel:on ? 'Previewing' : 'Preview in app header',
+        pick:() => { this.haptic(); this.setState({ logo:k + 1 }); },
+        btnStyle:'flex:1;height:44px;border-radius:999px;font:700 11.5px Inter,sans-serif;' + (on ? 'border:0;background:var(--pop);color:var(--onpop)' : 'border:1px solid var(--border);background:var(--elev)'),
+        cardStyle:'border-radius:24px;background:var(--card);padding:12px;display:flex;flex-direction:column;gap:10px;border:' + (on ? '2px solid #7C5CFF' : '2px solid var(--border)')
+      };
+    });
+    const names = this.names().map((n) => {
+      const on = s.name === n.name;
+      return Object.assign({}, n, { on:on ? 'true' : 'false', pick:set({ name:n.name }), style:'display:flex;align-items:center;gap:10px;text-align:left;min-height:56px;padding:6px 14px;border-radius:18px;' + (on ? 'border:2px solid #7C5CFF;background:rgba(124,92,255,.16)' : 'border:2px solid var(--border);background:var(--card)') });
+    });
+    const previews = [true, false].map((isDark) => {
+      const ctx = this.pal(isDark);
+      return { label:isDark ? 'OLED' : 'Chalk', shapes:hasPreview ? this.paint(LOGOS[logoIdx].shapes, ctx) : [], bar:'display:flex;align-items:center;gap:9px;height:52px;padding:0 14px;border-radius:16px;border:1px solid var(--border);background:' + (isDark ? '#09090D;color:#F4F4F8' : '#F6F5F0;color:#111116') };
+    });
+
+    // prototype controls
+    const reset = { sheet:null, sent:null, detailId:null, menuOpen:false, shotOpen:false, toast:null, jobs:[], editing:false, addingTag:false };
+    const jump = (p) => () => this.setState(Object.assign({}, reset, { view:'proto' }, p));
+    const sheetUp = (mode) => () => this.openSheet(mode);
+    const key = s.sheet ? (s.sheet.mode === 'yt' ? 3 : s.sheet.mode === 'ig' ? 4 : s.sheet.mode === 'web' ? 5 : 0)
+      : s.detailId ? (s.detailId === 'ai3' ? 8 : s.detailId === 'eleven' ? 9 : 0)
+      : s.tab === 'settings' ? 10 : s.tab === 'search' ? (searchActive ? 7 : 6) : (s.layout === 'grid' ? 2 : 1);
+    const jumps = [
+      ['Vault · rich list', jump({ tab:'vault', layout:'list', cat:'all' })],
+      ['Vault · bento grid', jump({ tab:'vault', layout:'grid', cat:'all' })],
+      ['Share sheet · YouTube Short', sheetUp('yt')],
+      ['Share sheet · Instagram Reel', sheetUp('ig')],
+      ['Quick add (the + button)', sheetUp('web')],
+      ['Search · discovery', jump({ tab:'search', query:'', filters:{} })],
+      ['Search · live results', jump({ tab:'search', query:'editing', filters:{} })],
+      ['Card detail · 3 tools', jump({ tab:'vault', detailId:'ai3' })],
+      ['Card detail · verified', jump({ tab:'vault', detailId:'eleven' })],
+      ['Settings & AI quota', jump({ tab:'settings' })]
+    ].map((j, k) => ({ n:k + 1, label:j[0], go:j[1], style:'display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:999px;text-align:left;font:600 12.5px Inter,sans-serif;' + (key === k + 1 ? 'border:1px solid var(--pop);background:var(--pop);color:var(--onpop)' : 'border:1px solid var(--border);background:var(--card)') }));
+
+    const simSources = [['yt','YouTube Short'],['ig','Instagram Reel']].map((o) => ({ label:o[1], pressed:s.simSource === o[0] ? 'true' : 'false', style:this.seg(s.simSource === o[0]), pick:set({ simSource:o[0] }) }));
+
+    const opt = (label, on, pick) => ({ label, pressed:on ? 'true' : 'false', style:this.seg(on), pick });
+    const prefs = [
+      { label:'Theme', options:[opt('OLED Dark', s.theme === 'dark', set({ theme:'dark' })), opt('Editorial Light', s.theme === 'light', set({ theme:'light' })), opt('System', s.theme === 'system', set({ theme:'system' }))] },
+      { label:'Default vault layout', options:[opt('Rich List', s.layout === 'list', set({ layout:'list' })), opt('2-Col Grid', s.layout === 'grid', set({ layout:'grid' }))] },
+      { label:'Auto-save countdown', options:[opt('3.5s', s.autosave === '3.5', set({ autosave:'3.5' })), opt('Manual', s.autosave === 'manual', set({ autosave:'manual' }))] }
+    ];
+    const quotaSegs = [];
+    for (let k = 0; k < 10; k++) quotaSegs.push({ style:'flex:1;height:10px;border-radius:99px;background:' + (s.byok ? '#7C5CFF' : k < s.used ? (k === s.used - 1 ? '#7C5CFF' : '#C8F93B') : 'var(--elev)') + (k < s.used && !s.byok && !dark ? ';box-shadow:inset 0 0 0 1px #111116' : '') });
+
+    const full = !solo;
+    const isProto = s.view === 'proto';
+    const t = s.toast;
+
+    return {
+      yes:true, i:I, full, showProto:solo || isProto, isLab:full && !isProto,
+      pageClass:'pg ' + (dark ? 't-d' : 't-l'), themeClass:dark ? 't-d' : 't-l',
+      pageStyle:solo ? 'width:410px;height:864px;color:var(--text);font-family:Inter,sans-serif' : 'width:1280px;height:960px;box-sizing:border-box;padding:16px 28px;display:flex;flex-direction:column;gap:12px;overflow:hidden;background:var(--page);color:var(--text);font-family:Inter,sans-serif',
+      rowStyle:solo ? 'display:block' : 'display:flex;justify-content:center;align-items:flex-start;gap:56px',
+      isProtoStr:isProto ? 'true' : 'false', isLabStr:isProto ? 'false' : 'true',
+      segProto:this.seg(isProto), segLab:this.seg(!isProto), goProto:set({ view:'proto' }), goLab:set({ view:'lab' }),
+      toggleTheme:flip, themeIcon:dark ? I.sun : I.moon, themeToggleLabel:dark ? 'Light mode' : 'Dark mode',
+      jumps,
+      isVault, isSearch, isSettings:s.tab === 'settings',
+      appName, hasPreview, noPreview:!hasPreview, tileBg:dark ? '#09090D' : '#F6F5F0', headerMark,
+      toggleLayout:() => { this.haptic(); this.setState({ layout:s.layout === 'list' ? 'grid' : 'list' }); },
+      layoutIcon:s.layout === 'list' ? I.grid : I.list, layoutLabel:s.layout === 'list' ? 'Switch to bento grid' : 'Switch to list',
+      vaultMeta:s.cards.length + ' saves · ' + (s.pending.length ? s.pending.length + ' researching' : 'all researched'),
+      catChips, filterChips, query:s.query, hasQuery:s.query.length > 0,
+      setQuery:(e) => this.setState({ query:e.target.value }), clearQuery:set({ query:'' }),
+      showResearch, pendingCards:s.pending, searchIdle:isSearch && !searchActive, searchActive,
+      resultLabel:cards.length + (cards.length === 1 ? ' result' : ' results'),
+      recents, cloud, tiles, showList, showGrid, showEmpty, cards,
+      columns:[{ items:cards.filter((c, k) => k % 2 === 0) }, { items:cards.filter((c, k) => k % 2 === 1) }],
+      emptyIcon:isSearch ? I.search : I.vault,
+      emptyTitle:isSearch ? 'Nothing matches yet' : s.cat === 'all' ? 'Your vault is empty' : 'No ' + CATS[s.cat].short + ' saved yet',
+      emptyBody:isSearch ? 'Try a tag, a tool name or something you said in a voice note.' : 'Share a Reel or Short, or tap + to add one.',
+      quotaBig:s.byok ? '∞' : s.used + ' / 10', quotaCaption:s.byok ? 'research runs on your own key' : 'Free Smart Saves today',
+      quotaLeft:s.byok ? 'BYOK on' : (10 - s.used) + ' left today', quotaAria:s.byok ? 'Unlimited' : s.used + ' of 10 free smart saves used', quotaSegs,
+      proOpen:s.proOpen, togglePro:set({ proOpen:!s.proOpen }),
+      byok:s.byok, byokStr:s.byok ? 'true' : 'false', toggleByok:() => { this.haptic(); this.setState({ byok:!s.byok }); },
+      byokTrack:'position:relative;display:block;width:48px;height:28px;border-radius:99px;border:1px solid var(--border);background:' + (s.byok ? '#7C5CFF' : 'var(--elev)'),
+      byokKnob:'position:absolute;top:3px;width:20px;height:20px;border-radius:50%;background:' + (s.byok ? '#FFFFFF' : 'var(--text2)') + ';left:' + (s.byok ? '23px' : '3px'),
+      keyType:s.showKey ? 'text' : 'password', toggleKey:set({ showKey:!s.showKey }), keyLabel:s.showKey ? 'Hide key' : 'Show key',
+      prefs,
+      exportJson:() => this.toast('Prototype: would export ' + s.cards.length + ' saves as JSON'),
+      importJson:() => this.toast('Prototype: would open a backup file picker'),
+      dock, openFab:sheetUp('web'),
+      detailOpen:!!dc, d, menu, menuOpen:s.menuOpen, toggleMenu:set({ menuOpen:!s.menuOpen }),
+      closeDetail:set({ detailId:null, menuOpen:false, editing:false, addingTag:false }),
+      addingTag:s.addingTag, notAdding:!s.addingTag, tagDraft:s.tagDraft, startTag:set({ addingTag:true, tagDraft:'' }),
+      setTag:(e) => this.setState({ tagDraft:e.target.value }), tagKey:(e) => { if (e.key === 'Enter') addTag(); }, addTag,
+      metaOpen:s.metaOpen, toggleMeta:set({ metaOpen:!s.metaOpen }), metaChevron:s.metaOpen ? I.up : I.down,
+      shotOpen:s.shotOpen && !!dc, openShot:set({ shotOpen:true }), closeShot:set({ shotOpen:false }),
+      reelOpen:!!reelMode, reel, sheetOpen:!!raw, sh, helpers, bars,
+      closeSheet:() => this.setState({ sheet:null }), saveNow:() => this.save(),
+      toggleShot:() => this.patchSheet({ shot:false }), toggleMetaChip:() => this.patchSheet({ meta:false }),
+      removeVoice:() => this.patchSheet({ voiceOn:false, recording:false, voiceText:'', recMs:0 }),
+      setVoice:(e) => this.patchSheet({ voiceText:e.target.value, recording:false }),
+      setUrl:(e) => this.patchSheet({ url:e.target.value }),
+      hasToast:!!t, toastMsg:t ? t.msg : '', toastHasAction:!!(t && t.action), toastAction:t ? t.action : '', toastGo:t && t.go ? t.go : () => {},
+      simulate:() => this.openSheet(s.simSource), simSources,
+      anyPreview:hasPreview || !!s.name, resetBrand:set({ logo:0, name:'' }),
+      previewNote:hasPreview || s.name ? 'Previewing ' + appName + (hasPreview ? ' with ' + LOGOS[logoIdx].title.slice(5) : ' with the placeholder mark') + '. Not locked in.' : 'The app shows a neutral [App Name] placeholder. Try options in the Brand Lab.',
+      concepts, names, previews, safe:s.safe, safeLabel:s.safe ? 'Hide safe zone' : 'Show Android safe zone', toggleSafe:set({ safe:!s.safe }),
+      pairLabel:appName + (hasPreview ? ' + ' + LOGOS[logoIdx].title.slice(5) : ' + placeholder')
+    };
+  }
+}
+</script>
+</body>
+</html>

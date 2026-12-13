@@ -199,8 +199,7 @@ STRICT RULES:
                 listOfNotNull(
                     title.takeIf { it.isNotBlank() }?.let { "Title: $it" },
                     desc.takeIf { it.isNotBlank() }?.let { "Description: $it" }
-                ).joinToString("
-")
+                ).joinToString("\n")
             }
         }.getOrDefault("")
     }

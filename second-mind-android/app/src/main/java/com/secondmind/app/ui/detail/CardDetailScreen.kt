@@ -61,6 +61,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.secondmind.app.ui.components.navBarBottom
+import com.secondmind.app.data.local.ItemStatus
 import coil.compose.AsyncImage
 import com.secondmind.app.data.local.VaultItemWithLinks
 import com.secondmind.app.ui.components.CategoryPillBadge
@@ -75,7 +77,8 @@ fun CardDetailScreen(
     onBack: () -> Unit,
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
-    onReResearch: (newGuidance: String, newSummary: String, newScreenshot: Uri?) -> Unit
+    onReResearch: (newGuidance: String, newSummary: String, newScreenshot: Uri?) -> Unit,
+    onRetry: () -> Unit
 ) {
     val colors = LocalVaultColors.current
     val context = LocalContext.current
@@ -92,7 +95,7 @@ fun CardDetailScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(colors.canvas).statusBarsPadding()) {
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp + navBarBottom()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize()
         ) {
@@ -282,6 +285,42 @@ fun CardDetailScreen(
                                     Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = colors.text, modifier = Modifier.size(13.dp))
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // What Gemini did with this save, whenever it is not simply done
+            if (item.status != ItemStatus.READY) {
+                item {
+                    val failed = item.status == ItemStatus.FAILED
+                    val message = when (item.status) {
+                        ItemStatus.FAILED -> item.errorMessage.ifBlank { "AI research failed." }
+                        ItemStatus.NEEDS_API_KEY -> "Not sent to Gemini: no API key yet. Add it in Settings."
+                        ItemStatus.NEEDS_CONTEXT -> "Not sent to Gemini: an Instagram link alone cannot be read. Add a screenshot, voice note or summary below."
+                        else -> item.errorMessage.ifBlank { "Waiting for Gemini..." }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background((if (failed) colors.rec else colors.ai).copy(alpha = 0.14f))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(message, color = colors.text, fontSize = 13.sp, lineHeight = 19.sp)
+                        if (failed || item.status == ItemStatus.NEEDS_API_KEY) {
+                            Text(
+                                text = "Retry now",
+                                color = colors.onPop,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(colors.pop)
+                                    .clickable { onRetry() }
+                                    .padding(horizontal = 18.dp, vertical = 9.dp)
+                            )
                         }
                     }
                 }

@@ -55,6 +55,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import coil.compose.AsyncImage
 import com.secondmind.app.data.local.ItemStatus
 import com.secondmind.app.data.local.VaultItemWithLinks
@@ -62,6 +67,10 @@ import com.secondmind.app.ui.theme.LocalVaultColors
 import com.secondmind.app.ui.theme.categoryColor
 import com.secondmind.app.ui.theme.categoryIcon
 import java.io.File
+
+/** Height of the system navigation area, so lists can scroll clear of the dock. */
+@Composable
+fun navBarBottom(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
 fun openExternalUrl(context: Context, url: String) {
     if (url.isBlank()) {
@@ -283,6 +292,16 @@ fun SmartActionCard(
                 Icon(Icons.Rounded.Key, contentDescription = null, tint = colors.aiText, modifier = Modifier.size(14.dp))
                 Text("Link Gemini API Key in Settings ↗", color = colors.aiText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
+        } else if (item.status == ItemStatus.FAILED) {
+            Text(
+                text = "AI research failed. ${item.errorMessage}",
+                color = colors.rec,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable { onCardClick() }
+            )
         } else if (item.status == ItemStatus.NEEDS_CONTEXT) {
             Row(
                 modifier = Modifier
@@ -472,9 +491,9 @@ fun GridVaultCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(accent))
+                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(if (item.status == ItemStatus.FAILED) colors.rec else accent))
                 Text(
-                    text = item.category,
+                    text = if (item.status == ItemStatus.FAILED) "AI failed · tap to see" else item.category,
                     color = colors.text2,
                     fontSize = 11.sp,
                     maxLines = 1,
@@ -533,6 +552,7 @@ fun FloatingGlassDock(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)

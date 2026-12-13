@@ -9,7 +9,7 @@ import com.secondmind.app.data.repository.VaultRepository
 class AppContainer(app: Application) {
     val database: AppDatabase = AppDatabase.getInstance(app)
     val preferences: AppPreferences = AppPreferences(app)
-    val geminiClient: GeminiResearchClient = GeminiResearchClient()
+    val geminiClient: GeminiResearchClient = GeminiResearchClient(onLog = preferences::addAiLog)
     val repository: VaultRepository = VaultRepository(app, database.vaultDao(), preferences)
 }
 

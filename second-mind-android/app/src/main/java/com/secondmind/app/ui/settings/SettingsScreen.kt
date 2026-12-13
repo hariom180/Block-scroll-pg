@@ -46,6 +46,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.secondmind.app.data.local.AiLogEntry
+import com.secondmind.app.data.remote.GeminiModels
+import com.secondmind.app.ui.components.navBarBottom
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.secondmind.app.data.local.LayoutPreference
 import com.secondmind.app.data.local.ThemePreference
 import com.secondmind.app.data.local.UserSettings
@@ -65,7 +71,8 @@ fun SettingsScreen(
     onSelectLayout: (LayoutPreference) -> Unit,
     onToggleAutoSave: (Boolean) -> Unit,
     onExportJson: suspend () -> String,
-    onClearAll: () -> Unit
+    onClearAll: () -> Unit,
+    aiLog: List<AiLogEntry>
 ) {
     val colors = LocalVaultColors.current
     val context = LocalContext.current
@@ -77,7 +84,7 @@ fun SettingsScreen(
     var testing by remember { mutableStateOf(false) }
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp + navBarBottom()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .fillMaxSize()
@@ -142,7 +149,7 @@ fun SettingsScreen(
                         textStyle = TextStyle(color = colors.text, fontSize = 13.5.sp),
                         cursorBrush = SolidColor(colors.pop),
                         decorationBox = { inner ->
-                            if (keyInput.isBlank()) Text("AIzaSy...", color = colors.text2, fontSize = 13.5.sp)
+                            if (keyInput.isBlank()) Text("Paste key (AQ… or AIza…)", color = colors.text2, fontSize = 13.5.sp)
                             inner()
                         },
                         modifier = Modifier.weight(1f)
@@ -160,7 +167,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Gemini Model", color = colors.text2, fontSize = 12.sp)
                     SegmentedRow(
-                        options = listOf("gemini-2.5-flash" to "2.5 Flash", "gemini-2.5-flash-lite" to "2.5 Flash-Lite"),
+                        options = listOf(GeminiModels.FAST to "3.5 Flash-Lite", GeminiModels.SMART to "3.8 Flash"),
                         selectedKey = settings.geminiModel,
                         onSelect = onSelectModel
                     )
@@ -202,7 +209,7 @@ fun SettingsScreen(
                                     testing = false
                                     testStatus = res.fold(
                                         onSuccess = { "✓ $it" },
-                                        onFailure = { "✗ ${it.message?.take(60) ?: "Failed"}" }
+                                        onFailure = { "✗ ${it.message ?: "Failed"}" }
                                     )
                                 }
                             }
@@ -239,6 +246,43 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Shield, contentDescription = null, tint = colors.mint, modifier = Modifier.size(16.dp))
                     Text("100% Local MVP · Key stays only on your phone", color = colors.text2, fontSize = 12.sp)
+                }
+            }
+        }
+
+        // Proof of what was actually sent to Gemini and what came back
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(colors.card)
+                    .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Gemini activity", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                if (aiLog.isEmpty()) {
+                    Text("No request sent yet. Tap Test Key or save a link.", color = colors.text2, fontSize = 12.5.sp)
+                }
+                val clock = remember { SimpleDateFormat("d MMM, HH:mm:ss", Locale.getDefault()) }
+                aiLog.forEach { entry ->
+                    val ok = entry.code in 200..299
+                    val status = when {
+                        entry.code == -1 -> "Not sent"
+                        entry.code == 0 -> "No response"
+                        ok -> "${entry.code} OK"
+                        else -> "Error ${entry.code}"
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "$status · ${clock.format(Date(entry.time))} · ${entry.millis} ms",
+                            color = if (ok) colors.mint else colors.rec,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text("${entry.model} · ${entry.note}", color = colors.text2, fontSize = 11.5.sp, lineHeight = 16.sp)
+                    }
                 }
             }
         }
@@ -316,7 +360,7 @@ fun SettingsScreen(
                                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                                     type = "application/json"
                                     putExtra(Intent.EXTRA_TEXT, json)
-                                    putExtra(Intent.EXTRA_SUBJECT, "SecondMind Vault Backup")
+                                    putExtra(Intent.EXTRA_SUBJECT, "Snag Vault Backup")
                                 }, "Export Vault JSON"))
                             }
                         }
@@ -346,7 +390,7 @@ fun SettingsScreen(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("[App Name] · v1.0 MVP (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.1 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
             }
         }
     }

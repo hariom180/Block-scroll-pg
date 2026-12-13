@@ -10,7 +10,10 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import com.secondmind.app.data.local.AiLogEntry
 import java.io.File
+import java.io.IOException
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -25,17 +28,31 @@ data class EnrichedResult(
     val links: List<ResolvedLinkEntity>
 )
 
-class GeminiResearchClient {
+object GeminiModels {
+    const val FAST = "gemini-3.5-flash-lite"
+    const val SMART = "gemini-3.8-flash"
+    val supported = listOf(FAST, SMART)
+}
+
+/** code is the HTTP status, or 0 when no response arrived. */
+class GeminiException(val code: Int, message: String, val badKey: Boolean = false) : IOException(message) {
+    val retryable: Boolean get() = code == 0 || code == 408 || code == 429 || code >= 500
+}
+
+class GeminiResearchClient(
+    private val baseUrl: String = "https://generativelanguage.googleapis.com/v1beta",
+    private val onLog: (AiLogEntry) -> Unit = {}
+) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(25, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
     private val systemPrompt = """
-You are the AI Research Engine for a personal Second Mind mobile app.
+You are the AI Research Engine for Snag, a personal second-memory mobile app.
 Convert messy social saves (YouTube Shorts, Instagram Reels, Meta AI summaries, screenshots, and voice notes) into clean, actionable Smart Action Cards with verified direct links.
 
 STRICT RULES:
@@ -71,116 +88,183 @@ STRICT RULES:
 }
 """.trimIndent()
 
-    fun testApiKey(apiKey: String, model: String): Result<String> {
-        return runCatching {
-            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
-            val bodyJson = JSONObject().apply {
-                put("contents", JSONArray().put(
-                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Reply with only OK")))
-                ))
-            }
-            val req = Request.Builder().url(url).post(bodyJson.toString().toRequestBody(jsonMedia)).build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    val err = resp.body?.string().orEmpty()
-                    error("HTTP ${resp.code}: ${err.take(180)}")
-                }
-                "Connected to $model"
-            }
+    fun testApiKey(apiKey: String, model: String): Result<String> = runCatching {
+        val started = System.currentTimeMillis()
+        val ping = JSONArray().put(JSONObject().put("text", "Reply with only OK"))
+        callGemini(apiKey, model, ping, useGoogleSearch = false, purpose = "Key test", withSystemPrompt = false)
+        val seconds = "%.1f".format(Locale.US, (System.currentTimeMillis() - started) / 1000.0)
+
+        val question = JSONArray().put(
+            JSONObject().put("text", "Use Google Search and reply with only the URL of the official Android website.")
+        )
+        val search = runCatching {
+            callGemini(apiKey, model, question, useGoogleSearch = true, purpose = "Search test", withSystemPrompt = false)
         }
+        val searchNote = search.fold(
+            onSuccess = { "Google Search works." },
+            onFailure = { "Google Search failed, so links will show as unverified: ${it.message}" }
+        )
+        "Connected. $model replied in ${seconds}s. $searchNote"
     }
 
     fun enrichItem(item: VaultItemEntity, apiKey: String, model: String): EnrichedResult {
-        val parts = JSONArray()
-
-        // 1. Native YouTube URL video understanding (public YouTube videos/Shorts)
+        // Native YouTube video understanding (public videos and Shorts)
         val isYoutube = item.sourcePlatform == "YOUTUBE" &&
             (item.sourceUrl.contains("youtube.com", true) || item.sourceUrl.contains("youtu.be", true))
-        if (isYoutube) {
-            parts.put(
-                JSONObject().put(
-                    "file_data",
-                    JSONObject().put("file_uri", item.sourceUrl)
-                )
-            )
-        }
+        val videoPart = if (isYoutube) {
+            JSONObject().put("file_data", JSONObject().put("file_uri", youtubeWatchUrl(item.sourceUrl)))
+        } else null
 
-        // 2. Attached Screenshot -> Gemini Vision
+        val otherParts = mutableListOf<JSONObject>()
+
+        // Attached Screenshot -> Gemini Vision
         if (!item.localScreenshotPath.isNullOrBlank()) {
             val file = File(item.localScreenshotPath)
             if (file.exists() && file.length() > 0) {
-                val bytes = file.readBytes()
-                val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                val b64 = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
                 val mime = if (file.name.endsWith(".png", true)) "image/png"
                     else if (file.name.endsWith(".webp", true)) "image/webp"
                     else "image/jpeg"
-                parts.put(
-                    JSONObject().put(
-                        "inline_data",
-                        JSONObject().put("mime_type", mime).put("data", b64)
-                    )
-                )
+                otherParts.add(JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", b64)))
             }
         }
 
-        // 3. Web page snippet fetch (best-effort for non-social web URLs)
+        // Web page snippet fetch (best-effort for non-social web URLs)
         var fetchedWebMeta = ""
         if (item.sourcePlatform == "WEB" && item.sourceUrl.startsWith("http")) {
             fetchedWebMeta = fetchBasicWebMeta(item.sourceUrl)
         }
 
-        // 4. Text prompt combining Source URL, Meta AI Summary, Web Meta, and Voice Guidance
-        val promptBuilder = StringBuilder().apply {
+        // Text prompt combining Source URL, Meta AI Summary, Web Meta, and Voice Guidance
+        val prompt = StringBuilder().apply {
             appendLine("Analyze this saved item and return the strict JSON Smart Action Card:")
             if (item.sourceUrl.isNotBlank()) appendLine("- Source Platform: ${item.sourcePlatform}\n- Source URL: ${item.sourceUrl}")
             if (item.userGuidance.isNotBlank()) appendLine("- HIGHEST PRIORITY USER VOICE GUIDANCE: ${item.userGuidance}")
             if (item.rawSummaryText.isNotBlank()) appendLine("- Pasted Summary / Meta AI Summary / Note:\n${item.rawSummaryText}")
             if (fetchedWebMeta.isNotBlank()) appendLine("- Fetched Webpage Context:\n$fetchedWebMeta")
         }
-        parts.put(JSONObject().put("text", promptBuilder.toString()))
+        otherParts.add(JSONObject().put("text", prompt.toString()))
 
-        // Try first with Live Google Search Grounding enabled; fallback to standard call if model/tier rejects tools
-        val rawResponse = try {
-            callGemini(apiKey, model, parts, useGoogleSearch = true)
-        } catch (e: Exception) {
-            callGemini(apiKey, model, parts, useGoogleSearch = false)
+        // (search, video): start with everything, then drop whatever this key or model refuses.
+        val attempts = if (videoPart != null) {
+            listOf(true to true, false to true, true to false, false to false)
+        } else {
+            listOf(true to false, false to false)
         }
 
-        return parseEnrichedJson(item.id, item.sourceUrl, rawResponse)
+        var lastError: GeminiException? = null
+        for ((useSearch, useVideo) in attempts) {
+            val parts = JSONArray()
+            if (useVideo && videoPart != null) parts.put(videoPart)
+            otherParts.forEach { parts.put(it) }
+            try {
+                val reply = callGemini(apiKey, model, parts, useSearch, purpose = "Research")
+                return parseEnrichedJson(item.id, item.sourceUrl, reply.text, reply.searched)
+            } catch (e: GeminiException) {
+                // A bad key, a missing model or no network will not improve with fewer options.
+                val optionRefused = e.code == 400 || e.code == 403 || e.code == 429
+                if (!optionRefused || e.badKey) throw e
+                lastError = e
+            }
+        }
+        throw lastError ?: GeminiException(0, "Gemini could not be reached.")
     }
 
-    private fun callGemini(apiKey: String, model: String, parts: JSONArray, useGoogleSearch: Boolean): String {
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+    private data class Reply(val text: String, val searched: Boolean)
+
+    private fun callGemini(
+        apiKey: String,
+        model: String,
+        parts: JSONArray,
+        useGoogleSearch: Boolean,
+        purpose: String,
+        withSystemPrompt: Boolean = true
+    ): Reply {
         val payload = JSONObject().apply {
-            put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
+            if (withSystemPrompt) {
+                put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
+            }
             put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
             if (useGoogleSearch) {
                 put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
+            } else if (withSystemPrompt) {
+                put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
             }
-            put("generationConfig", JSONObject().put("temperature", 0.2))
         }
 
-        val req = Request.Builder()
-            .url(url)
+        val started = System.currentTimeMillis()
+        fun log(code: Int, note: String) =
+            onLog(AiLogEntry(started, model, code, System.currentTimeMillis() - started, "$purpose: $note"))
+
+        val request = Request.Builder()
+            .url("$baseUrl/models/$model:generateContent")
+            .header("x-goog-api-key", apiKey)
             .post(payload.toString().toRequestBody(jsonMedia))
             .build()
 
-        client.newCall(req).execute().use { resp ->
-            val respBody = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                error("Gemini API error ${resp.code}: ${respBody.take(240)}")
-            }
-            val root = JSONObject(respBody)
-            val candidates = root.optJSONArray("candidates") ?: error("No candidates returned")
-            val content = candidates.getJSONObject(0).getJSONObject("content")
-            val outParts = content.getJSONArray("parts")
-            val sb = StringBuilder()
-            for (i in 0 until outParts.length()) {
-                val t = outParts.getJSONObject(i).optString("text", "")
-                if (t.isNotBlank()) sb.append(t)
-            }
-            return sb.toString().trim()
+        val (code, body) = try {
+            client.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
+        } catch (e: IOException) {
+            val message = "Could not reach Gemini (${e.message}). Check your internet."
+            log(0, message)
+            throw GeminiException(0, message)
         }
+
+        if (code !in 200..299) {
+            val detail = runCatching { JSONObject(body).getJSONObject("error").getString("message") }
+                .getOrDefault(body)
+                .replace("\n", " ")
+                .take(220)
+            val badKey = code == 401 || (code == 400 && (body.contains("API_KEY_INVALID") || detail.contains("API key", true)))
+            val lead = when {
+                badKey -> "Gemini rejected the API key. Copy it again from AI Studio."
+                code == 403 -> "This key is not allowed to make that request."
+                code == 404 -> "Model $model is not available for this key."
+                code == 429 -> "Usage limit reached. Try again in a while."
+                code >= 500 -> "Gemini is busy right now."
+                else -> "Gemini refused the request."
+            }
+            val message = "$lead (HTTP $code: $detail)"
+            log(code, message)
+            throw GeminiException(code, message, badKey)
+        }
+
+        val root = runCatching { JSONObject(body) }.getOrNull()
+        val candidate = root?.optJSONArray("candidates")?.optJSONObject(0)
+        val outParts = candidate?.optJSONObject("content")?.optJSONArray("parts")
+        val text = StringBuilder()
+        if (outParts != null) {
+            for (i in 0 until outParts.length()) {
+                val part = outParts.optJSONObject(i) ?: continue
+                if (!part.optBoolean("thought", false)) text.append(part.optString("text", ""))
+            }
+        }
+        if (text.isBlank()) {
+            val reason = candidate?.optString("finishReason").orEmpty()
+                .ifBlank { root?.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty() }
+                .ifBlank { "empty reply" }
+            val message = "Gemini returned no text ($reason)."
+            log(code, message)
+            throw GeminiException(code, message)
+        }
+
+        val grounding = candidate?.optJSONObject("groundingMetadata")
+        val searched = (grounding?.optJSONArray("webSearchQueries")?.length() ?: 0) > 0 ||
+            (grounding?.optJSONArray("groundingChunks")?.length() ?: 0) > 0
+        log(
+            code,
+            when {
+                searched -> "replied, used Google Search"
+                useGoogleSearch -> "replied, no search was needed"
+                else -> "replied, search off"
+            }
+        )
+        return Reply(text.toString().trim(), searched)
+    }
+
+    private fun youtubeWatchUrl(url: String): String {
+        val id = Regex("(?:shorts/|youtu\\.be/)([A-Za-z0-9_-]{6,})").find(url)?.groupValues?.get(1)
+        return if (id != null) "https://www.youtube.com/watch?v=$id" else url
     }
 
     private fun fetchBasicWebMeta(targetUrl: String): String {
@@ -204,7 +288,7 @@ STRICT RULES:
         }.getOrDefault("")
     }
 
-    private fun parseEnrichedJson(itemId: String, fallbackUrl: String, raw: String): EnrichedResult {
+    private fun parseEnrichedJson(itemId: String, fallbackUrl: String, raw: String, searched: Boolean): EnrichedResult {
         val cleaned = raw
             .removePrefix("```json")
             .removePrefix("```")
@@ -240,7 +324,8 @@ STRICT RULES:
                         entityType = lObj.optString("entity_type", "WEBSITE"),
                         url = safeUrl,
                         ctaLabel = lObj.optString("cta_label", "Open").ifBlank { "Open" },
-                        isVerified = lObj.optBoolean("is_verified", false),
+                        // "Verified" only counts when Google Search actually ran for this reply.
+                        isVerified = searched && lObj.optBoolean("is_verified", false),
                         sortOrder = i
                     )
                 )
@@ -256,7 +341,7 @@ STRICT RULES:
             category = safeCategory,
             primaryCtaLabel = obj.optString("primary_cta_label", "Open Link").ifBlank { "Open Link" },
             primaryUrl = primaryUrl,
-            isPrimaryVerified = obj.optBoolean("is_primary_verified", links.firstOrNull()?.isVerified == true),
+            isPrimaryVerified = searched && obj.optBoolean("is_primary_verified", links.firstOrNull()?.isVerified == true),
             tags = tags.take(6),
             links = links
         )

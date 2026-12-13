@@ -44,6 +44,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import com.secondmind.app.R
+import com.secondmind.app.ui.components.navBarBottom
 import com.secondmind.app.data.local.ItemStatus
 import com.secondmind.app.data.local.LayoutPreference
 import com.secondmind.app.data.local.VaultCategories
@@ -80,7 +83,7 @@ fun VaultScreen(
             .background(colors.canvas)
             .statusBarsPadding()
     ) {
-        // Top Header: Neutral [App Name]. + Hybrid Grid/List Toggle + Theme Toggle
+        // Top Header: Snag mark and wordmark + layout and theme toggles
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -90,18 +93,15 @@ fun VaultScreen(
         ) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .border(1.5.dp, colors.text2.copy(alpha = 0.6f), RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(colors.text2))
-                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_snag_mark),
+                        contentDescription = null,
+                        tint = colors.text,
+                        modifier = Modifier.size(30.dp)
+                    )
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
-                            text = "[App Name]",
+                            text = "Snag",
                             color = colors.text,
                             fontSize = 21.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -238,7 +238,7 @@ fun VaultScreen(
             }
         } else if (layout == LayoutPreference.RICH_LIST) {
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp + navBarBottom()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -266,7 +266,7 @@ fun VaultScreen(
             // 2-Column Visual Bento Grid (with 120.dp bottom padding so FAB never overlaps!)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp + navBarBottom()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()

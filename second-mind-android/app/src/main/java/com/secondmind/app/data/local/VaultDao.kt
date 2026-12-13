@@ -63,6 +63,9 @@ interface VaultDao {
     @Query("UPDATE vault_items SET status = :status, errorMessage = :errorMessage, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateStatus(id: String, status: String, errorMessage: String = "", updatedAt: Long = System.currentTimeMillis())
 
+    @Query("SELECT id FROM vault_items WHERE status IN (:statuses)")
+    suspend fun idsWithStatus(statuses: List<String>): List<String>
+
     @Query("DELETE FROM vault_items WHERE id = :id")
     suspend fun deleteById(id: String)
 

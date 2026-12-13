@@ -1,6 +1,11 @@
 package com.secondmind.app.data.worker
 
 import android.content.Context
+import com.secondmind.app.data.local.AiLogEntry
+import com.secondmind.app.data.remote.GeminiException
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.secondmind.app.SecondMindApp
@@ -27,6 +32,12 @@ class EnrichItemWorker(
             existing.localScreenshotPath.isNullOrBlank()
 
         if (isBareInstagram) {
+            app.container.preferences.addAiLog(
+                AiLogEntry(
+                    System.currentTimeMillis(), prefs.settings.value.geminiModel, -1, 0,
+                    "Instagram link alone: add a screenshot, voice note or summary first."
+                )
+            )
             repo.updateItem(
                 existing.copy(
                     title = "Instagram Reel Saved",
@@ -43,6 +54,9 @@ class EnrichItemWorker(
         val apiKey = prefs.settings.value.geminiApiKey
         val model = prefs.settings.value.geminiModel
         if (apiKey.isBlank()) {
+            app.container.preferences.addAiLog(
+                AiLogEntry(System.currentTimeMillis(), model, -1, 0, "No API key saved. Add it above and tap Save Key.")
+            )
             repo.updateItem(
                 existing.copy(
                     title = existing.title.ifBlank { "Saved Resource" },
@@ -59,7 +73,7 @@ class EnrichItemWorker(
         repo.updateStatus(itemId, ItemStatus.RESEARCHING)
 
         return try {
-            val enriched = gemini.enrichItem(existing, apiKey, model)
+            val enriched = withContext(Dispatchers.IO) { gemini.enrichItem(existing, apiKey, model) }
             repo.replaceItemAndLinks(
                 item = existing.copy(
                     title = enriched.title,
@@ -76,11 +90,27 @@ class EnrichItemWorker(
                 links = enriched.links
             )
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            if (runAttemptCount < 2) {
+            val message = if (e is GeminiException) {
+                e.message.orEmpty()
+            } else {
+                "Gemini's reply could not be read (${e.message?.take(120)})."
+            }
+            if (e is GeminiException && e.retryable && runAttemptCount < 2) {
+                repo.updateStatus(itemId, ItemStatus.RESEARCHING, "$message Retrying...")
                 Result.retry()
             } else {
-                repo.updateStatus(itemId, ItemStatus.FAILED, e.message ?: "AI research failed")
+                val placeholder = listOf("Researching", "Reading text").any { existing.title.contains(it) }
+                repo.updateItem(
+                    existing.copy(
+                        title = if (placeholder) "Saved link (not researched)" else existing.title,
+                        status = ItemStatus.FAILED,
+                        errorMessage = message,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
                 Result.failure()
             }
         }

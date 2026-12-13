@@ -4,6 +4,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
+import androidx.work.BackoffPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OutOfQuotaPolicy
+import java.util.concurrent.TimeUnit
 import androidx.work.Constraints
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -104,15 +109,30 @@ class VaultRepository(
         enqueueEnrich(itemId)
     }
 
+    suspend fun retry(itemId: String) {
+        dao.updateStatus(itemId, ItemStatus.PENDING)
+        enqueueEnrich(itemId)
+    }
+
+    /** Sends everything that was waiting for a key, or failed earlier, to Gemini again. */
+    suspend fun retryWaiting() {
+        dao.idsWithStatus(listOf(ItemStatus.NEEDS_API_KEY, ItemStatus.FAILED)).forEach { retry(it) }
+    }
+
     fun enqueueEnrich(itemId: String) {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
-        val req = OneTimeWorkRequestBuilder<EnrichItemWorker>()
+        val builder = OneTimeWorkRequestBuilder<EnrichItemWorker>()
             .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .setInputData(workDataOf(EnrichItemWorker.KEY_ITEM_ID to itemId))
-            .build()
-        WorkManager.getInstance(context).enqueue(req)
+        // Start right away instead of waiting for the battery saver's next window.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        }
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork("enrich-$itemId", ExistingWorkPolicy.REPLACE, builder.build())
     }
 
     suspend fun updateItem(item: VaultItemEntity) = dao.updateItem(item)
@@ -155,176 +175,6 @@ class VaultRepository(
             arr.put(obj)
         }
         arr.toString(2)
-    }
-
-    suspend fun seedDemoDataIfEmpty() {
-        if (prefs.isSeeded() || dao.countItems() > 0) return
-        val now = System.currentTimeMillis()
-
-        val id1 = UUID.randomUUID().toString()
-        dao.replaceItemAndLinks(
-            VaultItemEntity(
-                id = id1,
-                sourceUrl = "https://youtube.com/shorts/demo1",
-                sourcePlatform = "YOUTUBE",
-                title = "ElevenLabs Sound Effects",
-                summary = "Text prompt se free cinematic whoosh, riser aur video editing SFX generate karne ka AI tool.",
-                category = VaultCategories.SFX,
-                primaryCtaLabel = "Open Website",
-                primaryUrl = "https://elevenlabs.io/sound-effects",
-                isPrimaryVerified = true,
-                tagsCsv = "sfx,whoosh,editing",
-                status = ItemStatus.READY,
-                createdAt = now - 1000L
-            ),
-            listOf(
-                ResolvedLinkEntity(
-                    itemId = id1,
-                    label = "ElevenLabs Sound Effects",
-                    description = "Generate custom cinematic SFX from text prompts.",
-                    entityType = "WEBSITE",
-                    url = "https://elevenlabs.io/sound-effects",
-                    ctaLabel = "Open",
-                    isVerified = true,
-                    sortOrder = 0
-                )
-            )
-        )
-
-        val id2 = UUID.randomUUID().toString()
-        dao.replaceItemAndLinks(
-            VaultItemEntity(
-                id = id2,
-                sourceUrl = "https://instagram.com/reel/demo2",
-                sourcePlatform = "INSTAGRAM",
-                userGuidance = "Is reel ka background slowed song ka Spotify link nikaal dena",
-                title = "Jhol — Maanu & Annural Khalid (Slowed)",
-                summary = "Trending aesthetic reel audio — viral transition beat drop at 0:42.",
-                category = VaultCategories.SONG,
-                primaryCtaLabel = "Listen on Spotify",
-                primaryUrl = "https://open.spotify.com/search/Jhol%20Maanu%20Annural%20Khalid",
-                isPrimaryVerified = true,
-                tagsCsv = "viral-audio,reels,aesthetic",
-                status = ItemStatus.READY,
-                createdAt = now - 2000L
-            ),
-            listOf(
-                ResolvedLinkEntity(
-                    itemId = id2,
-                    label = "Jhol — Maanu & Annural Khalid",
-                    description = "Listen directly on Spotify.",
-                    entityType = "SONG",
-                    url = "https://open.spotify.com/search/Jhol%20Maanu%20Annural%20Khalid",
-                    ctaLabel = "Listen",
-                    isVerified = true,
-                    sortOrder = 0
-                )
-            )
-        )
-
-        val id3 = UUID.randomUUID().toString()
-        dao.replaceItemAndLinks(
-            VaultItemEntity(
-                id = id3,
-                sourceUrl = "https://instagram.com/reel/demo3",
-                sourcePlatform = "INSTAGRAM",
-                rawSummaryText = "Meta AI Summary: This reel highlights 3 free AI websites for video creators — Remove.bg for instant background removal, CapCut Web for browser captions, and Kling AI for short AI B-roll clips.",
-                userGuidance = "Teeno websites ke direct links nikaal do, aur video editing mein tag karna",
-                title = "3 Free AI Websites for Video Creators",
-                summary = "Remove.bg, CapCut Web aur Kling AI — background removal aur AI B-roll ke liye.",
-                category = VaultCategories.TOOL,
-                primaryCtaLabel = "Open 3 Links",
-                primaryUrl = "https://www.remove.bg",
-                isPrimaryVerified = true,
-                tagsCsv = "ai-tools,video-editing,free",
-                status = ItemStatus.READY,
-                createdAt = now - 3000L
-            ),
-            listOf(
-                ResolvedLinkEntity(
-                    itemId = id3,
-                    label = "Remove.bg",
-                    description = "Photo ya frame ka background ek click mein hatao.",
-                    entityType = "WEBSITE",
-                    url = "https://www.remove.bg",
-                    ctaLabel = "Open",
-                    isVerified = true,
-                    sortOrder = 0
-                ),
-                ResolvedLinkEntity(
-                    itemId = id3,
-                    label = "CapCut Web",
-                    description = "Browser mein edit karo: trim, auto captions, export.",
-                    entityType = "WEBSITE",
-                    url = "https://www.capcut.com",
-                    ctaLabel = "Open",
-                    isVerified = true,
-                    sortOrder = 1
-                ),
-                ResolvedLinkEntity(
-                    itemId = id3,
-                    label = "Kling AI",
-                    description = "Text ya image se short AI B-roll clips banao.",
-                    entityType = "WEBSITE",
-                    url = "https://klingai.com",
-                    ctaLabel = "Open",
-                    isVerified = true,
-                    sortOrder = 2
-                )
-            )
-        )
-
-        val id4 = UUID.randomUUID().toString()
-        dao.replaceItemAndLinks(
-            VaultItemEntity(
-                id = id4,
-                sourceUrl = "https://instagram.com/reel/demo4",
-                sourcePlatform = "INSTAGRAM",
-                title = "Roastery Coffee House, Jaipur",
-                summary = "Aesthetic courtyard cafe for laptop work and signature cold brew.",
-                category = VaultCategories.PLACE,
-                primaryCtaLabel = "Open Maps",
-                primaryUrl = "https://maps.google.com/?q=Roastery+Coffee+House+Jaipur",
-                isPrimaryVerified = true,
-                tagsCsv = "jaipur,cafe,travel",
-                status = ItemStatus.READY,
-                createdAt = now - 4000L
-            ),
-            listOf(
-                ResolvedLinkEntity(
-                    itemId = id4,
-                    label = "Roastery Coffee House, Jaipur",
-                    description = "Open location directly in Google Maps.",
-                    entityType = "PLACE",
-                    url = "https://maps.google.com/?q=Roastery+Coffee+House+Jaipur",
-                    ctaLabel = "Maps",
-                    isVerified = true,
-                    sortOrder = 0
-                )
-            )
-        )
-
-        val id5 = UUID.randomUUID().toString()
-        dao.replaceItemAndLinks(
-            VaultItemEntity(
-                id = id5,
-                sourceUrl = "",
-                sourcePlatform = "SCREENSHOT",
-                userGuidance = "Class 12 Physics revision ke liye save kar lo",
-                title = "Ray Optics — Lens Maker Formula",
-                summary = "Sign convention rules aur convex/concave lens derivation quick revision.",
-                category = VaultCategories.STUDY,
-                primaryCtaLabel = "View Note",
-                primaryUrl = "",
-                isPrimaryVerified = false,
-                tagsCsv = "physics,class12,revision",
-                status = ItemStatus.READY,
-                createdAt = now - 5000L
-            ),
-            emptyList()
-        )
-
-        prefs.markSeeded()
     }
 
     private suspend fun saveCompressedScreenshot(itemId: String, uri: Uri): String? = withContext(Dispatchers.IO) {

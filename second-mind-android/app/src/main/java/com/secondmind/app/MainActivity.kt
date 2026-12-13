@@ -5,6 +5,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,8 +54,21 @@ class MainActivity : ComponentActivity() {
             var openedCardId by remember { mutableStateOf<String?>(null) }
             var showQuickAddSheet by remember { mutableStateOf(false) }
 
-            LaunchedEffect(Unit) {
-                repo.seedDemoDataIfEmpty()
+            val aiLog by prefs.aiLog.collectAsState()
+
+            // Status and navigation bar colours follow the app's theme, not just the phone's.
+            val useDark = when (settings.theme) {
+                ThemePreference.OLED_DARK -> true
+                ThemePreference.CHALK_LIGHT -> false
+                ThemePreference.SYSTEM -> isSystemInDarkTheme()
+            }
+            LaunchedEffect(useDark) {
+                val clear = android.graphics.Color.TRANSPARENT
+                enableEdgeToEdge(
+                    statusBarStyle = if (useDark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear),
+                    navigationBarStyle = if (useDark) SystemBarStyle.dark(0xF209090D.toInt())
+                    else SystemBarStyle.light(0xF2F6F5F0.toInt(), 0xF2F6F5F0.toInt())
+                )
             }
 
             BackHandler(enabled = showQuickAddSheet || openedCardId != null) {
@@ -82,7 +97,8 @@ class MainActivity : ComponentActivity() {
                                     repo.updateContextAndReResearch(activeDetail.item.id, newGuidance, newSummary, newScreenshot)
                                     Toast.makeText(this@MainActivity, "Re-researching with Gemini...", Toast.LENGTH_SHORT).show()
                                 }
-                            }
+                            },
+                            onRetry = { scope.launch { repo.retry(activeDetail.item.id) } }
                         )
                     } else {
                         when (selectedTab) {
@@ -116,14 +132,18 @@ class MainActivity : ComponentActivity() {
                             )
                             2 -> SettingsScreen(
                                 settings = settings,
-                                onSaveApiKey = { prefs.setGeminiApiKey(it) },
+                                onSaveApiKey = {
+                                    prefs.setGeminiApiKey(it)
+                                    scope.launch { repo.retryWaiting() }
+                                },
                                 onTestApiKey = { key, model -> gemini.testApiKey(key, model) },
                                 onSelectModel = { prefs.setGeminiModel(it) },
                                 onSelectTheme = { prefs.setTheme(it) },
                                 onSelectLayout = { prefs.setDefaultLayout(it) },
                                 onToggleAutoSave = { prefs.setAutoSaveCountdown(it) },
                                 onExportJson = { repo.exportVaultJson(items) },
-                                onClearAll = { scope.launch { repo.clearAll() } }
+                                onClearAll = { scope.launch { repo.clearAll() } },
+                                aiLog = aiLog
                             )
                         }
 

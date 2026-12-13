@@ -45,6 +45,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.secondmind.app.ui.components.navBarBottom
 import com.secondmind.app.data.local.VaultCategories
 import com.secondmind.app.data.local.VaultItemWithLinks
 import com.secondmind.app.ui.components.SmartActionCard
@@ -192,7 +193,7 @@ fun SearchScreen(
         if (query.isBlank() && activeFilter == null) {
             // Discovery View matching 06-search-discovery/dark.png
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp + navBarBottom()),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -285,7 +286,7 @@ fun SearchScreen(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp + navBarBottom()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {

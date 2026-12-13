@@ -1,6 +1,9 @@
 package com.secondmind.app.data.local
 
 import android.content.Context
+import com.secondmind.app.data.remote.GeminiModels
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,11 +13,11 @@ enum class LayoutPreference { RICH_LIST, GRID_2COL }
 
 data class UserSettings(
     val geminiApiKey: String = "",
-    val geminiModel: String = "gemini-2.5-flash",
+    val geminiModel: String = "gemini-3.5-flash-lite",
     val theme: ThemePreference = ThemePreference.OLED_DARK,
     val defaultLayout: LayoutPreference = LayoutPreference.RICH_LIST,
     val autoSaveCountdown: Boolean = true,
-    val recentSearches: List<String> = listOf("whoosh sfx", "jaipur cafe", "lens formula", "kling")
+    val recentSearches: List<String> = emptyList()
 )
 
 class AppPreferences(context: Context) {
@@ -27,14 +30,11 @@ class AppPreferences(context: Context) {
         val themeName = prefs.getString("theme", ThemePreference.OLED_DARK.name) ?: ThemePreference.OLED_DARK.name
         val layoutName = prefs.getString("layout", LayoutPreference.RICH_LIST.name) ?: LayoutPreference.RICH_LIST.name
         val searchesRaw = prefs.getString("recent_searches", null)
-        val searches = if (searchesRaw.isNullOrBlank()) {
-            listOf("whoosh sfx", "jaipur cafe", "lens formula", "kling")
-        } else {
-            searchesRaw.split("||").filter { it.isNotBlank() }
-        }
+        val searches = searchesRaw.orEmpty().split("||").filter { it.isNotBlank() }
         return UserSettings(
             geminiApiKey = prefs.getString("gemini_api_key", "") ?: "",
-            geminiModel = prefs.getString("gemini_model", "gemini-2.5-flash") ?: "gemini-2.5-flash",
+            // Older builds saved 2.5 model names, which new keys can no longer use.
+            geminiModel = prefs.getString("gemini_model", null)?.takeIf { it in GeminiModels.supported } ?: GeminiModels.FAST,
             theme = runCatching { ThemePreference.valueOf(themeName) }.getOrDefault(ThemePreference.OLED_DARK),
             defaultLayout = runCatching { LayoutPreference.valueOf(layoutName) }.getOrDefault(LayoutPreference.RICH_LIST),
             autoSaveCountdown = prefs.getBoolean("auto_save_countdown", true),
@@ -76,6 +76,28 @@ class AppPreferences(context: Context) {
         _settings.value = _settings.value.copy(recentSearches = updated)
     }
 
-    fun isSeeded(): Boolean = prefs.getBoolean("demo_seeded_v1", false)
-    fun markSeeded() = prefs.edit().putBoolean("demo_seeded_v1", true).apply()
+    private val _aiLog = MutableStateFlow(loadAiLog())
+    val aiLog: StateFlow<List<AiLogEntry>> = _aiLog.asStateFlow()
+
+    @Synchronized
+    fun addAiLog(entry: AiLogEntry) {
+        val updated = (listOf(entry) + _aiLog.value).take(12)
+        val json = JSONArray()
+        updated.forEach {
+            json.put(
+                JSONObject().put("time", it.time).put("model", it.model).put("code", it.code)
+                    .put("millis", it.millis).put("note", it.note)
+            )
+        }
+        prefs.edit().putString("ai_log", json.toString()).apply()
+        _aiLog.value = updated
+    }
+
+    private fun loadAiLog(): List<AiLogEntry> = runCatching {
+        val json = JSONArray(prefs.getString("ai_log", "[]"))
+        (0 until json.length()).map { i ->
+            val o = json.getJSONObject(i)
+            AiLogEntry(o.getLong("time"), o.getString("model"), o.getInt("code"), o.getLong("millis"), o.getString("note"))
+        }
+    }.getOrDefault(emptyList())
 }

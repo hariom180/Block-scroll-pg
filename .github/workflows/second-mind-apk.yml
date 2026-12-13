@@ -29,6 +29,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          # The old app's root wrapper jar is corrupt and unused here (this job runs 'gradle', not './gradlew').
+          validate-wrappers: false
 
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon

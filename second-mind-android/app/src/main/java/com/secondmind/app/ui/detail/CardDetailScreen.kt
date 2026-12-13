@@ -1,0 +1,519 @@
+package com.secondmind.app.ui.detail
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.secondmind.app.data.local.VaultItemWithLinks
+import com.secondmind.app.ui.components.CategoryPillBadge
+import com.secondmind.app.ui.components.openExternalUrl
+import com.secondmind.app.ui.theme.LocalVaultColors
+import java.io.File
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CardDetailScreen(
+    wrapper: VaultItemWithLinks,
+    onBack: () -> Unit,
+    onTogglePin: () -> Unit,
+    onDelete: () -> Unit,
+    onReResearch: (newGuidance: String, newSummary: String, newScreenshot: Uri?) -> Unit
+) {
+    val colors = LocalVaultColors.current
+    val context = LocalContext.current
+    val item = wrapper.item
+
+    var showEnrichDialog by remember { mutableStateOf(false) }
+    var editGuidance by remember(item.userGuidance) { mutableStateOf(item.userGuidance) }
+    var editSummary by remember(item.rawSummaryText) { mutableStateOf(item.rawSummaryText) }
+    var newScreenshotUri by remember { mutableStateOf<Uri?>(null) }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) newScreenshotUri = uri
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(colors.canvas).statusBarsPadding()) {
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Top Bar
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    CircleIconBtn(Icons.Rounded.ArrowBack, "Back", onBack)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircleIconBtn(
+                            Icons.Rounded.PushPin,
+                            "Pin",
+                            onTogglePin,
+                            tint = if (item.isPinned) colors.pop else colors.text
+                        )
+                        CircleIconBtn(Icons.Rounded.Share, "Share", {
+                            val shareBody = buildString {
+                                appendLine(item.title)
+                                if (item.summary.isNotBlank()) appendLine(item.summary)
+                                if (item.primaryUrl.isNotBlank()) appendLine(item.primaryUrl)
+                            }
+                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareBody)
+                            }, "Share Card"))
+                        })
+                        CircleIconBtn(Icons.Rounded.Delete, "Delete", onDelete, tint = colors.rec)
+                    }
+                }
+            }
+
+            // Hero Resource Card
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colors.card)
+                        .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CategoryPillBadge(category = item.category)
+                        Text(item.sourcePlatform, color = colors.text2, fontSize = 12.sp)
+                    }
+
+                    Text(
+                        text = item.title,
+                        color = colors.text,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        lineHeight = 28.sp,
+                        letterSpacing = (-0.4).sp
+                    )
+
+                    if (wrapper.links.isNotEmpty() || item.primaryUrl.isNotBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(colors.elev)
+                                .border(1.dp, colors.border, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Link, contentDescription = null, tint = colors.text2, modifier = Modifier.size(14.dp))
+                            val domainLabel = if (wrapper.links.size > 1) "${wrapper.links.size} direct links inside"
+                                else item.primaryUrl.removePrefix("https://").removePrefix("http://").substringBefore("/")
+                            Text(domainLabel, color = colors.text2, fontSize = 12.sp)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(colors.pop)
+                                .clickable {
+                                    openExternalUrl(context, item.primaryUrl.ifBlank { item.sourceUrl })
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = if (wrapper.links.size > 1) "Open Primary Link" else item.primaryCtaLabel,
+                                    color = colors.onPop,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = colors.onPop, modifier = Modifier.size(16.dp))
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(colors.elev)
+                                .border(1.dp, colors.border, CircleShape)
+                                .clickable {
+                                    val urlToCopy = item.primaryUrl.ifBlank { item.sourceUrl }
+                                    if (urlToCopy.isNotBlank()) {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cm.setPrimaryClip(ClipData.newPlainText("Link", urlToCopy))
+                                        Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = colors.text, modifier = Modifier.size(19.dp))
+                        }
+                    }
+                }
+            }
+
+            // Multi-Resource / Direct Links List
+            if (wrapper.links.isNotEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(colors.card)
+                            .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(
+                            text = "${wrapper.links.size} ${if (wrapper.links.size == 1) "direct link" else "tools & links"} resolved",
+                            color = colors.text,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        wrapper.links.sortedBy { it.sortOrder }.forEachIndexed { idx, link ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(colors.elev),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("${idx + 1}", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(link.label, color = colors.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                                    if (link.description.isNotBlank()) {
+                                        Text(link.description, color = colors.text2, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Text(
+                                        text = link.url.removePrefix("https://").removePrefix("http://").take(38),
+                                        color = colors.aiText,
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(colors.elev)
+                                        .border(1.dp, colors.border, RoundedCornerShape(999.dp))
+                                        .clickable { openExternalUrl(context, link.url) }
+                                        .padding(horizontal = 13.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(link.ctaLabel, color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = colors.text, modifier = Modifier.size(13.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // AI Summary + Tags Card
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colors.card)
+                        .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.aiText, modifier = Modifier.size(16.dp))
+                        Text("AI summary", color = colors.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        text = item.summary.ifBlank { "No summary yet. Tap Add Context & Re-Research below." },
+                        color = colors.text2,
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.sp
+                    )
+                    if (item.tagList().isNotEmpty()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item.tagList().forEach { tag ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(colors.elev)
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text("#$tag", color = colors.text2, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Your Guidance, Screenshot & Original Source
+            if (item.userGuidance.isNotBlank() || item.rawSummaryText.isNotBlank() || !item.localScreenshotPath.isNullOrBlank() || item.sourceUrl.isNotBlank()) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(colors.card)
+                            .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("Your context & attachments", color = colors.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+
+                        if (item.userGuidance.isNotBlank()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.ai.copy(alpha = 0.14f))
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text("Voice guidance (Guides Gemini)", color = colors.aiText, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text(item.userGuidance, color = colors.text, fontSize = 13.5.sp)
+                            }
+                        }
+
+                        if (!item.localScreenshotPath.isNullOrBlank() && File(item.localScreenshotPath).exists()) {
+                            AsyncImage(
+                                model = File(item.localScreenshotPath),
+                                contentDescription = "Attached Screenshot",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(190.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                            )
+                        }
+
+                        if (item.rawSummaryText.isNotBlank()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Pasted Meta AI summary / note", color = colors.text2, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text(item.rawSummaryText, color = colors.text2, fontSize = 13.sp, lineHeight = 18.sp)
+                            }
+                        }
+
+                        if (item.sourceUrl.isNotBlank()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.elev)
+                                    .clickable { openExternalUrl(context, item.sourceUrl) }
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Original ${item.sourcePlatform} link",
+                                    color = colors.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = colors.text2, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sticky Bottom CTA: Add Context & Re-Research
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(colors.canvas.copy(alpha = 0.94f))
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(colors.card)
+                    .border(1.5.dp, colors.ai, RoundedCornerShape(999.dp))
+                    .clickable { showEnrichDialog = true },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(Icons.Rounded.Mic, contentDescription = null, tint = colors.aiText, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.size(8.dp))
+                Text("Add Context & Re-Research", color = colors.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+
+    if (showEnrichDialog) {
+        AlertDialog(
+            onDismissRequest = { showEnrichDialog = false },
+            containerColor = colors.card,
+            title = { Text("Guide Gemini & Re-Research", color = colors.text, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Voice / Text Guidance", color = colors.text2, fontSize = 12.sp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.elev)
+                            .padding(10.dp)
+                    ) {
+                        BasicTextField(
+                            value = editGuidance,
+                            onValueChange = { editGuidance = it },
+                            textStyle = TextStyle(color = colors.text, fontSize = 13.5.sp),
+                            cursorBrush = SolidColor(colors.pop),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Text("Meta AI Summary / Extra Text", color = colors.text2, fontSize = 12.sp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.elev)
+                            .padding(10.dp)
+                    ) {
+                        BasicTextField(
+                            value = editSummary,
+                            onValueChange = { editSummary = it },
+                            textStyle = TextStyle(color = colors.text, fontSize = 13.sp),
+                            cursorBrush = SolidColor(colors.pop),
+                            modifier = Modifier.fillMaxWidth().height(72.dp)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(colors.elev)
+                            .clickable { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (newScreenshotUri != null) "Screenshot Attached ✓" else "Attach / Replace Screenshot",
+                            color = colors.aiText,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showEnrichDialog = false
+                    onReResearch(editGuidance, editSummary, newScreenshotUri)
+                }) {
+                    Text("Run Gemini", color = colors.pop, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEnrichDialog = false }) {
+                    Text("Cancel", color = colors.text2)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun CircleIconBtn(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    desc: String,
+    onClick: () -> Unit,
+    tint: androidx.compose.ui.graphics.Color? = null
+) {
+    val colors = LocalVaultColors.current
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(colors.card)
+            .border(1.dp, colors.border, CircleShape)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = desc, tint = tint ?: colors.text, modifier = Modifier.size(19.dp))
+    }
+}

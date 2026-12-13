@@ -132,13 +132,10 @@ STRICT RULES:
         // 4. Text prompt combining Source URL, Meta AI Summary, Web Meta, and Voice Guidance
         val promptBuilder = StringBuilder().apply {
             appendLine("Analyze this saved item and return the strict JSON Smart Action Card:")
-            if (item.sourceUrl.isNotBlank()) appendLine("- Source Platform: ${item.sourcePlatform}
-- Source URL: ${item.sourceUrl}")
+            if (item.sourceUrl.isNotBlank()) appendLine("- Source Platform: ${item.sourcePlatform}\n- Source URL: ${item.sourceUrl}")
             if (item.userGuidance.isNotBlank()) appendLine("- HIGHEST PRIORITY USER VOICE GUIDANCE: ${item.userGuidance}")
-            if (item.rawSummaryText.isNotBlank()) appendLine("- Pasted Summary / Meta AI Summary / Note:
-${item.rawSummaryText}")
-            if (fetchedWebMeta.isNotBlank()) appendLine("- Fetched Webpage Context:
-$fetchedWebMeta")
+            if (item.rawSummaryText.isNotBlank()) appendLine("- Pasted Summary / Meta AI Summary / Note:\n${item.rawSummaryText}")
+            if (fetchedWebMeta.isNotBlank()) appendLine("- Fetched Webpage Context:\n$fetchedWebMeta")
         }
         parts.put(JSONObject().put("text", promptBuilder.toString()))
 
@@ -196,8 +193,8 @@ $fetchedWebMeta")
                 if (!resp.isSuccessful) return@runCatching ""
                 val html = resp.body?.string()?.take(18000).orEmpty()
                 val title = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-                    .find(html)?.groupValues?.getOrNull(1)?.replace(Regex("\s+"), " ")?.trim().orEmpty()
-                val desc = Regex("<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']", RegexOption.IGNORE_CASE)
+                    .find(html)?.groupValues?.getOrNull(1)?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+                val desc = Regex("""<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
                     .find(html)?.groupValues?.getOrNull(1)?.trim().orEmpty()
                 listOfNotNull(
                     title.takeIf { it.isNotBlank() }?.let { "Title: $it" },

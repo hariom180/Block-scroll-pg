@@ -37,8 +37,8 @@ class VaultRepository(
 
     fun searchFts(rawQuery: String): Flow<List<VaultItemWithLinks>> {
         val tokens = rawQuery.trim()
-            .replace(Regex("[^\p{L}\p{N}\s#_-]"), " ")
-            .split(Regex("\s+"))
+            .replace(Regex("[^\\p{L}\\p{N}\\s#_-]"), " ")
+            .split(Regex("\\s+"))
             .map { it.removePrefix("#") }
             .filter { it.isNotBlank() }
         if (tokens.isEmpty()) return dao.observeAllItems()
@@ -348,7 +348,7 @@ class VaultRepository(
 
     companion object {
         fun extractFirstUrl(text: String): String {
-            val match = Regex("https?://[^\s]+").find(text)
+            val match = Regex("https?://[^\\s]+").find(text)
             return match?.value?.trimEnd('.', ',', ')', ']') ?: ""
         }
 

@@ -267,7 +267,7 @@ fun CompoundCaptureSheet(
 
         // Dynamic Attachment 2: Meta AI Summary / Pasted Text Pill
         if (rawSummary.isNotBlank()) {
-            val words = rawSummary.trim().split(Regex("\s+")).size
+            val words = rawSummary.trim().split(Regex("\\s+")).size
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

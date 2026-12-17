@@ -18,6 +18,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import com.secondmind.app.ui.components.bounceClick
+import com.secondmind.app.ui.components.animatedColor
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -153,6 +158,8 @@ fun CompoundCaptureSheet(
             .navigationBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
+            // Attachments appearing (voice box, screenshot) grow the sheet smoothly.
+            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -225,10 +232,10 @@ fun CompoundCaptureSheet(
 
             Box(
                 modifier = Modifier
+                    .bounceClick(0.88f) { onDismiss() }
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(colors.elev)
-                    .clickable { onDismiss() },
+                    .background(colors.elev),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text, modifier = Modifier.size(18.dp))
@@ -429,11 +436,7 @@ fun CompoundCaptureSheet(
         // Primary Save to Vault Acid Lime CTA (with optional 3.5s radial countdown ring)
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(colors.pop)
-                .clickable {
+                .bounceClick(0.97f) {
                     countdownPaused = true
                     speechHelper.stopListening()
                     if (sourceUrl.isBlank() && rawSummary.isBlank() && userGuidance.isBlank() && screenshotUri == null) {
@@ -442,6 +445,10 @@ fun CompoundCaptureSheet(
                         onSave(sourceUrl, rawSummary, userGuidance, screenshotUri)
                     }
                 }
+                .fillMaxWidth()
+                .height(54.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(colors.pop)
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -490,16 +497,16 @@ private fun EnrichmentChip(
     val colors = LocalVaultColors.current
     Column(
         modifier = modifier
+            .bounceClick(0.94f) { onClick() }
             .clip(RoundedCornerShape(16.dp))
-            .background(if (active) activeColor.copy(alpha = 0.16f) else colors.card)
-            .border(1.dp, if (active) activeColor.copy(alpha = 0.7f) else colors.border, RoundedCornerShape(16.dp))
-            .clickable { onClick() }
+            .background(animatedColor(if (active) activeColor.copy(alpha = 0.16f) else colors.card))
+            .border(1.dp, animatedColor(if (active) activeColor.copy(alpha = 0.7f) else colors.border), RoundedCornerShape(16.dp))
             .padding(vertical = 12.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = if (active) activeColor else colors.text, modifier = Modifier.size(19.dp))
-        Text(label, color = if (active) activeColor else colors.text, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Icon(icon, contentDescription = label, tint = animatedColor(if (active) activeColor else colors.text), modifier = Modifier.size(19.dp))
+        Text(label, color = animatedColor(if (active) activeColor else colors.text), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

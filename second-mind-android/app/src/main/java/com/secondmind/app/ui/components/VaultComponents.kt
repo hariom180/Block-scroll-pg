@@ -1,6 +1,23 @@
 package com.secondmind.app.ui.components
 
 import android.content.Context
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.AnimatedVisibility
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -201,17 +218,17 @@ fun SmartActionCard(
     val extraLinksCount = (wrapper.links.size - 1).coerceAtLeast(0)
 
     if (item.status == ItemStatus.RESEARCHING || item.status == ItemStatus.PENDING) {
-        ResearchingShimmerCard(platform = item.sourcePlatform, modifier = modifier.clickable { onCardClick() })
+        ResearchingShimmerCard(platform = item.sourcePlatform, modifier = modifier.bounceClick(0.98f) { onCardClick() })
         return
     }
 
     Column(
         modifier = modifier
+            .bounceClick(0.98f) { onCardClick() }
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
             .background(colors.card)
             .border(1.dp, colors.border, RoundedCornerShape(24.dp))
-            .clickable { onCardClick() }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -246,14 +263,17 @@ fun SmartActionCard(
                     }
                 }
             }
-            Icon(
-                imageVector = if (item.isPinned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                contentDescription = "Pin",
-                tint = if (item.isPinned) colors.pop else colors.text2,
-                modifier = Modifier
-                    .size(22.dp)
-                    .clickable { onTogglePin() }
-            )
+            PopSwap(
+                targetState = item.isPinned,
+                modifier = Modifier.bounceClick(0.8f) { onTogglePin() }
+            ) { pinned ->
+                Icon(
+                    imageVector = if (pinned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    contentDescription = "Pin",
+                    tint = if (pinned) colors.pop else colors.text2,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
 
         // Title & 2-Line Utility Summary
@@ -282,9 +302,9 @@ fun SmartActionCard(
         if (item.status == ItemStatus.NEEDS_API_KEY) {
             Row(
                 modifier = Modifier
+                    .bounceClick(0.95f) { onOpenSettings() }
                     .clip(RoundedCornerShape(999.dp))
                     .background(colors.ai.copy(alpha = 0.16f))
-                    .clickable { onOpenSettings() }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -305,9 +325,9 @@ fun SmartActionCard(
         } else if (item.status == ItemStatus.NEEDS_CONTEXT) {
             Row(
                 modifier = Modifier
+                    .bounceClick(0.95f) { onCardClick() }
                     .clip(RoundedCornerShape(999.dp))
                     .background(colors.ai.copy(alpha = 0.16f))
-                    .clickable { onCardClick() }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -397,9 +417,9 @@ fun SmartActionCard(
         ) {
             Row(
                 modifier = Modifier
+                    .bounceClick(0.94f) { onPrimaryClick() }
                     .clip(RoundedCornerShape(999.dp))
                     .background(colors.pop)
-                    .clickable { onPrimaryClick() }
                     .padding(horizontal = 18.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -426,10 +446,10 @@ fun SmartActionCard(
                 }
                 Row(
                     modifier = Modifier
+                        .bounceClick(0.94f) { onSourceClick() }
                         .clip(RoundedCornerShape(999.dp))
                         .background(colors.elev)
                         .border(1.dp, colors.border, RoundedCornerShape(999.dp))
-                        .clickable { onSourceClick() }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -455,11 +475,11 @@ fun GridVaultCard(
 
     Column(
         modifier = modifier
+            .bounceClick(0.97f) { onCardClick() }
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
             .background(colors.card)
             .border(1.dp, colors.border, RoundedCornerShape(24.dp))
-            .clickable { onCardClick() }
     ) {
         // Visual Header: Attached Screenshot or Stylized Category Visual Tile
         Box(
@@ -527,10 +547,10 @@ fun GridVaultCard(
                 }
                 Box(
                     modifier = Modifier
+                        .bounceClick(0.88f) { onPrimaryClick() }
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(colors.pop)
-                        .clickable { onPrimaryClick() },
+                        .background(colors.pop),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Rounded.NorthEast, contentDescription = "Open", tint = colors.onPop, modifier = Modifier.size(17.dp))
@@ -554,57 +574,87 @@ fun FloatingGlassDock(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(999.dp))
                 .background(colors.glass)
                 .border(1.dp, colors.border, RoundedCornerShape(999.dp))
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(6.dp)
         ) {
-            DockTabItem(
-                label = "Vault",
-                icon = Icons.Rounded.Inventory2,
-                selected = selectedTab == 0,
-                onClick = { onSelectTab(0) },
-                modifier = Modifier.weight(1f)
+            val tabWidth = maxWidth / 3
+            val tabWidthPx = with(LocalDensity.current) { tabWidth.toPx() }
+            // The lime pill glides to the selected tab instead of jumping.
+            val indicator by animateFloatAsState(
+                targetValue = selectedTab.toFloat(),
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                label = "dockIndicator"
             )
-            DockTabItem(
-                label = "Search",
-                icon = Icons.Rounded.Search,
-                selected = selectedTab == 1,
-                onClick = { onSelectTab(1) },
-                modifier = Modifier.weight(1f)
-            )
-            DockTabItem(
-                label = "Settings",
-                icon = Icons.Rounded.Tune,
-                selected = selectedTab == 2,
-                onClick = { onSelectTab(2) },
-                modifier = Modifier.weight(1f)
-            )
+            Box(modifier = Modifier.matchParentSize()) {
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset((indicator * tabWidthPx).roundToInt(), 0) }
+                        .width(tabWidth)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.pop)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DockTabItem(
+                    label = "Vault",
+                    icon = Icons.Rounded.Inventory2,
+                    selected = selectedTab == 0,
+                    onClick = { onSelectTab(0) },
+                    modifier = Modifier.weight(1f)
+                )
+                DockTabItem(
+                    label = "Search",
+                    icon = Icons.Rounded.Search,
+                    selected = selectedTab == 1,
+                    onClick = { onSelectTab(1) },
+                    modifier = Modifier.weight(1f)
+                )
+                DockTabItem(
+                    label = "Settings",
+                    icon = Icons.Rounded.Tune,
+                    selected = selectedTab == 2,
+                    onClick = { onSelectTab(2) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
-        if (showFab) {
-            Box(
-                modifier = Modifier
-                    .size(58.dp)
-                    .clip(CircleShape)
-                    .background(colors.pop)
-                    .clickable { onFabClick() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Quick Add",
-                    tint = colors.onPop,
-                    modifier = Modifier.size(28.dp)
-                )
+        AnimatedVisibility(
+            visible = showFab,
+            enter = fadeIn(tween(Motion.Short)) +
+                scaleIn(spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.4f) +
+                expandHorizontally(tween(Motion.Medium, easing = Motion.Emphasized), expandFrom = Alignment.Start),
+            exit = fadeOut(tween(Motion.Quick)) +
+                scaleOut(tween(Motion.Short), targetScale = 0.4f) +
+                shrinkHorizontally(tween(Motion.Medium, easing = Motion.Emphasized), shrinkTowards = Alignment.Start)
+        ) {
+            Box(modifier = Modifier.padding(start = 12.dp)) {
+                Box(
+                    modifier = Modifier
+                        .bounceClick(0.88f) { onFabClick() }
+                        .size(58.dp)
+                        .clip(CircleShape)
+                        .background(colors.pop),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Quick Add",
+                        tint = colors.onPop,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
             }
         }
     }
@@ -619,11 +669,16 @@ private fun DockTabItem(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalVaultColors.current
+    val tint = animatedColor(if (selected) colors.onPop else colors.text2)
+    // The selected icon gives a small springy "pop".
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.14f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow),
+        label = "dockIconScale"
+    )
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) colors.pop else Color.Transparent)
-            .clickable { onClick() }
+            .bounceClick(0.92f) { onClick() }
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -631,14 +686,19 @@ private fun DockTabItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (selected) colors.onPop else colors.text2,
-            modifier = Modifier.size(19.dp)
+            tint = tint,
+            modifier = Modifier
+                .size(19.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
         )
         Text(
             text = label,
-            color = if (selected) colors.onPop else colors.text2,
+            color = tint,
             fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            fontWeight = FontWeight.SemiBold
         )
     }
 }

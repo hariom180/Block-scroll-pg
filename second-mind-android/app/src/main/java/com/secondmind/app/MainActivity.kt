@@ -1,6 +1,22 @@
 package com.secondmind.app
 
 import android.os.Bundle
+import com.secondmind.app.ui.theme.LocalVaultColors
+import com.secondmind.app.ui.components.Motion
+import com.secondmind.app.data.local.VaultItemWithLinks
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -77,96 +93,178 @@ class MainActivity : ComponentActivity() {
             }
 
             SecondMindTheme(themePreference = settings.theme) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    val activeDetail = openedCardId?.let { id -> items.firstOrNull { it.item.id == id } }
+                val saveableStateHolder = rememberSaveableStateHolder()
+                // Keeps the opened card's data around while its screen animates away (e.g. right after delete).
+                val lastDetail = remember { arrayOfNulls<VaultItemWithLinks>(1) }
+                openedCardId?.let { id ->
+                    items.firstOrNull { it.item.id == id }?.let { lastDetail[0] = it }
+                }
 
-                    if (activeDetail != null) {
-                        CardDetailScreen(
-                            wrapper = activeDetail,
-                            onBack = { openedCardId = null },
-                            onTogglePin = {
-                                scope.launch { repo.togglePin(activeDetail.item.id, activeDetail.item.isPinned) }
-                            },
-                            onDelete = {
-                                val delId = activeDetail.item.id
-                                openedCardId = null
-                                scope.launch { repo.deleteItem(delId) }
-                            },
-                            onReResearch = { newGuidance, newSummary, newScreenshot ->
-                                scope.launch {
-                                    repo.updateContextAndReResearch(activeDetail.item.id, newGuidance, newSummary, newScreenshot)
-                                    Toast.makeText(this@MainActivity, "Re-researching with Gemini...", Toast.LENGTH_SHORT).show()
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(LocalVaultColors.current.canvas)
+                ) {
+                    // Every screen change (tab to tab, opening / closing a card) is animated.
+                    AnimatedContent(
+                        targetState = Dest(selectedTab, openedCardId),
+                        modifier = Modifier.fillMaxSize(),
+                        contentKey = { it.key },
+                        transitionSpec = {
+                            val opening = targetState.detailId != null && initialState.detailId == null
+                            val closing = targetState.detailId == null && initialState.detailId != null
+                            when {
+                                // Card opens: rises up over the list while the list steps back.
+                                opening -> ContentTransform(
+                                    targetContentEnter = slideInVertically(tween(Motion.Long, easing = Motion.Emphasized)) { it / 10 } +
+                                        fadeIn(tween(Motion.Medium, easing = Motion.Emphasized)) +
+                                        scaleIn(tween(Motion.Long, easing = Motion.Emphasized), initialScale = 0.94f),
+                                    initialContentExit = fadeOut(tween(Motion.Medium)) +
+                                        scaleOut(tween(Motion.Long, easing = Motion.Emphasized), targetScale = 0.96f),
+                                    targetContentZIndex = 1f,
+                                    sizeTransform = null
+                                )
+                                // Card closes: sinks away while the list comes forward again.
+                                closing -> ContentTransform(
+                                    targetContentEnter = fadeIn(tween(Motion.Long, delayMillis = 40)) +
+                                        scaleIn(tween(Motion.Long, easing = Motion.Emphasized), initialScale = 0.96f),
+                                    initialContentExit = slideOutVertically(tween(Motion.Medium, easing = Motion.EmphasizedAccelerate)) { it / 10 } +
+                                        fadeOut(tween(Motion.Medium)) +
+                                        scaleOut(tween(Motion.Medium), targetScale = 0.94f),
+                                    targetContentZIndex = 0f,
+                                    sizeTransform = null
+                                )
+                                // Tab to tab: slides sideways in the direction of the tab you tapped.
+                                else -> {
+                                    val dir = if (targetState.tab >= initialState.tab) 1 else -1
+                                    ContentTransform(
+                                        targetContentEnter = slideInHorizontally(tween(Motion.Medium, easing = Motion.Emphasized)) { dir * it / 6 } +
+                                            fadeIn(tween(Motion.Medium, delayMillis = 40, easing = Motion.Standard)),
+                                        initialContentExit = slideOutHorizontally(tween(Motion.Medium, easing = Motion.Emphasized)) { -dir * it / 6 } +
+                                            fadeOut(tween(Motion.Quick, easing = Motion.Standard)),
+                                        sizeTransform = null
+                                    )
                                 }
-                            },
-                            onRetry = { scope.launch { repo.retry(activeDetail.item.id) } }
-                        )
-                    } else {
-                        when (selectedTab) {
-                            0 -> VaultScreen(
-                                items = items,
-                                layout = settings.defaultLayout,
-                                onToggleLayout = {
-                                    val next = if (settings.defaultLayout == LayoutPreference.RICH_LIST) {
-                                        LayoutPreference.GRID_2COL
-                                    } else LayoutPreference.RICH_LIST
-                                    prefs.setDefaultLayout(next)
-                                },
-                                onToggleTheme = {
-                                    val next = if (settings.theme == ThemePreference.CHALK_LIGHT) {
-                                        ThemePreference.OLED_DARK
-                                    } else ThemePreference.CHALK_LIGHT
-                                    prefs.setTheme(next)
-                                },
-                                onOpenDetail = { openedCardId = it },
-                                onTogglePin = { id, pinned -> scope.launch { repo.togglePin(id, pinned) } },
-                                onOpenSettings = { selectedTab = 2 },
-                                onQuickAdd = { showQuickAddSheet = true }
-                            )
-                            1 -> SearchScreen(
-                                allItems = items,
-                                recentSearches = settings.recentSearches,
-                                onRecordSearch = { prefs.addRecentSearch(it) },
-                                onOpenDetail = { openedCardId = it },
-                                onTogglePin = { id, pinned -> scope.launch { repo.togglePin(id, pinned) } },
-                                onOpenSettings = { selectedTab = 2 }
-                            )
-                            2 -> SettingsScreen(
-                                settings = settings,
-                                onSaveApiKey = {
-                                    prefs.setGeminiApiKey(it)
-                                    scope.launch { repo.retryWaiting() }
-                                },
-                                onTestApiKey = { key, model -> gemini.testApiKey(key, model) },
-                                onSelectModel = { prefs.setGeminiModel(it) },
-                                onSelectTheme = { prefs.setTheme(it) },
-                                onSelectLayout = { prefs.setDefaultLayout(it) },
-                                onToggleAutoSave = { prefs.setAutoSaveCountdown(it) },
-                                onExportJson = { repo.exportVaultJson(items) },
-                                onClearAll = { scope.launch { repo.clearAll() } },
-                                aiLog = aiLog
-                            )
+                            }
+                        },
+                        label = "screens"
+                    ) { dest ->
+                        // Scroll positions etc. survive while a screen is off-stage.
+                        saveableStateHolder.SaveableStateProvider(dest.key) {
+                            if (dest.detailId != null) {
+                                val wrapper = items.firstOrNull { it.item.id == dest.detailId }
+                                    ?: lastDetail[0]?.takeIf { it.item.id == dest.detailId }
+                                if (wrapper != null) {
+                                    CardDetailScreen(
+                                        wrapper = wrapper,
+                                        onBack = { openedCardId = null },
+                                        onTogglePin = {
+                                            scope.launch { repo.togglePin(wrapper.item.id, wrapper.item.isPinned) }
+                                        },
+                                        onDelete = {
+                                            val delId = wrapper.item.id
+                                            openedCardId = null
+                                            scope.launch { repo.deleteItem(delId) }
+                                        },
+                                        onReResearch = { newGuidance, newSummary, newScreenshot ->
+                                            scope.launch {
+                                                repo.updateContextAndReResearch(wrapper.item.id, newGuidance, newSummary, newScreenshot)
+                                                Toast.makeText(this@MainActivity, "Re-researching with Gemini...", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        onRetry = { scope.launch { repo.retry(wrapper.item.id) } }
+                                    )
+                                }
+                            } else {
+                                when (dest.tab) {
+                                    0 -> VaultScreen(
+                                        items = items,
+                                        layout = settings.defaultLayout,
+                                        onToggleLayout = {
+                                            val next = if (settings.defaultLayout == LayoutPreference.RICH_LIST) {
+                                                LayoutPreference.GRID_2COL
+                                            } else LayoutPreference.RICH_LIST
+                                            prefs.setDefaultLayout(next)
+                                        },
+                                        onToggleTheme = {
+                                            val next = if (settings.theme == ThemePreference.CHALK_LIGHT) {
+                                                ThemePreference.OLED_DARK
+                                            } else ThemePreference.CHALK_LIGHT
+                                            prefs.setTheme(next)
+                                        },
+                                        onOpenDetail = { openedCardId = it },
+                                        onTogglePin = { id, pinned -> scope.launch { repo.togglePin(id, pinned) } },
+                                        onOpenSettings = { selectedTab = 2 },
+                                        onQuickAdd = { showQuickAddSheet = true }
+                                    )
+                                    1 -> SearchScreen(
+                                        allItems = items,
+                                        recentSearches = settings.recentSearches,
+                                        onRecordSearch = { prefs.addRecentSearch(it) },
+                                        onOpenDetail = { openedCardId = it },
+                                        onTogglePin = { id, pinned -> scope.launch { repo.togglePin(id, pinned) } },
+                                        onOpenSettings = { selectedTab = 2 }
+                                    )
+                                    else -> SettingsScreen(
+                                        settings = settings,
+                                        onSaveApiKey = {
+                                            prefs.setGeminiApiKey(it)
+                                            scope.launch { repo.retryWaiting() }
+                                        },
+                                        onTestApiKey = { key, model -> gemini.testApiKey(key, model) },
+                                        onSelectModel = { prefs.setGeminiModel(it) },
+                                        onSelectTheme = { prefs.setTheme(it) },
+                                        onSelectLayout = { prefs.setDefaultLayout(it) },
+                                        onToggleAutoSave = { prefs.setAutoSaveCountdown(it) },
+                                        onExportJson = { repo.exportVaultJson(items) },
+                                        onClearAll = { scope.launch { repo.clearAll() } },
+                                        aiLog = aiLog
+                                    )
+                                }
+                            }
                         }
+                    }
 
+                    // The dock slides away when a card is open and back when you return.
+                    AnimatedVisibility(
+                        visible = openedCardId == null,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        enter = slideInVertically(tween(Motion.Long, easing = Motion.Emphasized)) { it } +
+                            fadeIn(tween(Motion.Medium)),
+                        exit = slideOutVertically(tween(Motion.Medium, easing = Motion.EmphasizedAccelerate)) { it } +
+                            fadeOut(tween(Motion.Quick))
+                    ) {
                         FloatingGlassDock(
                             selectedTab = selectedTab,
                             onSelectTab = { selectedTab = it },
                             showFab = selectedTab == 0,
-                            onFabClick = { showQuickAddSheet = true },
-                            modifier = Modifier.align(Alignment.BottomCenter)
+                            onFabClick = { showQuickAddSheet = true }
                         )
                     }
 
-                    // In-App Quick Add Compound Sheet
-                    if (showQuickAddSheet) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.55f))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { showQuickAddSheet = false },
-                            contentAlignment = Alignment.BottomCenter
+                    // In-App Quick Add Compound Sheet: dimmed backdrop fades, sheet slides up.
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                        AnimatedVisibility(
+                            visible = showQuickAddSheet,
+                            enter = fadeIn(tween(Motion.Medium)),
+                            exit = fadeOut(tween(Motion.Short))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.55f))
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) { showQuickAddSheet = false }
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = showQuickAddSheet,
+                            enter = slideInVertically(tween(Motion.Long, easing = Motion.Emphasized)) { it } +
+                                fadeIn(tween(Motion.Short)),
+                            exit = slideOutVertically(tween(Motion.Medium, easing = Motion.EmphasizedAccelerate)) { it } +
+                                fadeOut(tween(Motion.Medium))
                         ) {
                             Box(
                                 modifier = Modifier.clickable(
@@ -197,4 +295,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/** Where the user is: a tab, or a card opened on top of a tab. */
+private data class Dest(val tab: Int, val detailId: String?) {
+    val key: String get() = detailId?.let { "detail:$it" } ?: "tab:$tab"
 }

@@ -5,6 +5,29 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import kotlin.math.roundToInt
+import com.secondmind.app.ui.components.bounceClick
+import com.secondmind.app.ui.components.animatedColor
+import com.secondmind.app.ui.components.Motion
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -159,7 +182,7 @@ fun SettingsScreen(
                         color = colors.aiText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { showKey = !showKey }
+                        modifier = Modifier.bounceClick(0.9f) { showKey = !showKey }
                     )
                 }
 
@@ -177,13 +200,13 @@ fun SettingsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(colors.pop)
-                            .clickable {
+                            .bounceClick(0.95f) {
                                 onSaveApiKey(keyInput)
                                 Toast.makeText(context, "Gemini API key saved locally", Toast.LENGTH_SHORT).show()
                             }
+                            .weight(1f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(colors.pop)
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -192,14 +215,10 @@ fun SettingsScreen(
 
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(colors.elev)
-                            .border(1.dp, colors.border, RoundedCornerShape(999.dp))
-                            .clickable {
+                            .bounceClick(0.95f) {
                                 if (keyInput.isBlank()) {
                                     Toast.makeText(context, "Paste a Gemini API key first", Toast.LENGTH_SHORT).show()
-                                    return@clickable
+                                    return@bounceClick
                                 }
                                 onSaveApiKey(keyInput)
                                 testing = true
@@ -213,6 +232,10 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                            .weight(1f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(colors.elev)
+                            .border(1.dp, colors.border, RoundedCornerShape(999.dp))
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -221,20 +244,34 @@ fun SettingsScreen(
                 }
 
                 if (testStatus != null) {
-                    Text(
-                        text = testStatus!!,
-                        color = if (testStatus!!.startsWith("✓")) colors.mint else colors.rec,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    // The result fades in, and "Testing..." cross-fades into the verdict.
+                    val statusVisible = remember { MutableTransitionState(false).apply { targetState = true } }
+                    AnimatedVisibility(
+                        visibleState = statusVisible,
+                        enter = fadeIn(tween(Motion.Medium)) + expandVertically(tween(Motion.Medium, easing = Motion.Emphasized)),
+                        exit = ExitTransition.None
+                    ) {
+                        AnimatedContent(
+                            targetState = testStatus ?: "",
+                            transitionSpec = { fadeIn(tween(Motion.Short, delayMillis = 60)) togetherWith fadeOut(tween(Motion.Quick)) },
+                            label = "keyTestStatus"
+                        ) { status ->
+                            Text(
+                                text = status,
+                                color = if (status.startsWith("✓")) colors.mint else colors.rec,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                 }
 
                 Row(
                     modifier = Modifier
+                        .bounceClick(0.98f) { openExternalUrl(context, "https://aistudio.google.com/apikey") }
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(colors.ai.copy(alpha = 0.12f))
-                        .clickable { openExternalUrl(context, "https://aistudio.google.com/apikey") }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -351,10 +388,7 @@ fun SettingsScreen(
 
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.elev)
-                        .clickable {
+                        .bounceClick(0.98f) {
                             scope.launch {
                                 val json = onExportJson()
                                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
@@ -364,6 +398,9 @@ fun SettingsScreen(
                                 }, "Export Vault JSON"))
                             }
                         }
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.elev)
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -374,13 +411,13 @@ fun SettingsScreen(
 
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.rec.copy(alpha = 0.12f))
-                        .clickable {
+                        .bounceClick(0.98f) {
                             onClearAll()
                             Toast.makeText(context, "Local vault cleared", Toast.LENGTH_SHORT).show()
                         }
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.rec.copy(alpha = 0.12f))
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -390,7 +427,7 @@ fun SettingsScreen(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Snag · v1.0.1 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.2 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
             }
         }
     }
@@ -403,33 +440,62 @@ private fun <T> SegmentedRow(
     onSelect: (T) -> Unit
 ) {
     val colors = LocalVaultColors.current
-    Row(
+    val gap = 4.dp
+    val count = options.size.coerceAtLeast(1)
+    val foundIndex = options.indexOfFirst { it.first == selectedKey }
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(999.dp))
             .background(colors.canvas)
             .border(1.dp, colors.border, RoundedCornerShape(999.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(4.dp)
     ) {
-        options.forEach { (key, label) ->
-            val selected = key == selectedKey
+        val segmentWidth = (maxWidth - gap * (count - 1)) / count
+        val stepPx = with(LocalDensity.current) { (segmentWidth + gap).toPx() }
+        // The lime pill glides to the chosen option.
+        val indicator by animateFloatAsState(
+            targetValue = foundIndex.coerceAtLeast(0).toFloat(),
+            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+            label = "segmentIndicator"
+        )
+        val pillAlpha by animateFloatAsState(
+            targetValue = if (foundIndex >= 0) 1f else 0f,
+            animationSpec = tween(Motion.Short),
+            label = "segmentAlpha"
+        )
+        Box(modifier = Modifier.matchParentSize()) {
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .offset { IntOffset((indicator * stepPx).roundToInt(), 0) }
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .graphicsLayer { alpha = pillAlpha }
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (selected) colors.pop else colors.canvas)
-                    .clickable { onSelect(key) }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    color = if (selected) colors.onPop else colors.text2,
-                    fontSize = 12.5.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1
-                )
+                    .background(colors.pop)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(gap)
+        ) {
+            options.forEach { (key, label) ->
+                val selected = key == selectedKey
+                Box(
+                    modifier = Modifier
+                        .bounceClick(0.95f) { onSelect(key) }
+                        .weight(1f)
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = animatedColor(if (selected) colors.onPop else colors.text2),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

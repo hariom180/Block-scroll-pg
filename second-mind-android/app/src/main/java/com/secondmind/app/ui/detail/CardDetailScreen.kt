@@ -12,6 +12,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import com.secondmind.app.ui.components.bounceClick
+import com.secondmind.app.ui.components.animatedColor
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -183,13 +188,13 @@ fun CardDetailScreen(
                     ) {
                         Box(
                             modifier = Modifier
+                                .bounceClick(0.97f) {
+                                    openExternalUrl(context, item.primaryUrl.ifBlank { item.sourceUrl })
+                                }
                                 .weight(1f)
                                 .height(50.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(colors.pop)
-                                .clickable {
-                                    openExternalUrl(context, item.primaryUrl.ifBlank { item.sourceUrl })
-                                },
+                                .background(colors.pop),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -205,18 +210,18 @@ fun CardDetailScreen(
 
                         Box(
                             modifier = Modifier
-                                .size(50.dp)
-                                .clip(CircleShape)
-                                .background(colors.elev)
-                                .border(1.dp, colors.border, CircleShape)
-                                .clickable {
+                                .bounceClick(0.88f) {
                                     val urlToCopy = item.primaryUrl.ifBlank { item.sourceUrl }
                                     if (urlToCopy.isNotBlank()) {
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         cm.setPrimaryClip(ClipData.newPlainText("Link", urlToCopy))
                                         Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
                                     }
-                                },
+                                }
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(colors.elev)
+                                .border(1.dp, colors.border, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = colors.text, modifier = Modifier.size(19.dp))
@@ -273,10 +278,10 @@ fun CardDetailScreen(
                                 }
                                 Row(
                                     modifier = Modifier
+                                        .bounceClick(0.94f) { openExternalUrl(context, link.url) }
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(colors.elev)
                                         .border(1.dp, colors.border, RoundedCornerShape(999.dp))
-                                        .clickable { openExternalUrl(context, link.url) }
                                         .padding(horizontal = 13.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -316,9 +321,9 @@ fun CardDetailScreen(
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier
+                                    .bounceClick(0.94f) { onRetry() }
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(colors.pop)
-                                    .clickable { onRetry() }
                                     .padding(horizontal = 18.dp, vertical = 9.dp)
                             )
                         }
@@ -334,6 +339,7 @@ fun CardDetailScreen(
                         .clip(RoundedCornerShape(24.dp))
                         .background(colors.card)
                         .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+                        .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -414,10 +420,10 @@ fun CardDetailScreen(
                         if (item.sourceUrl.isNotBlank()) {
                             Row(
                                 modifier = Modifier
+                                    .bounceClick(0.98f) { openExternalUrl(context, item.sourceUrl) }
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(colors.elev)
-                                    .clickable { openExternalUrl(context, item.sourceUrl) }
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -447,12 +453,12 @@ fun CardDetailScreen(
         ) {
             Row(
                 modifier = Modifier
+                    .bounceClick(0.97f) { showEnrichDialog = true }
                     .fillMaxWidth()
                     .height(52.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(colors.card)
-                    .border(1.5.dp, colors.ai, RoundedCornerShape(999.dp))
-                    .clickable { showEnrichDialog = true },
+                    .border(1.5.dp, colors.ai, RoundedCornerShape(999.dp)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -546,13 +552,13 @@ private fun CircleIconBtn(
     val colors = LocalVaultColors.current
     Box(
         modifier = Modifier
+            .bounceClick(0.88f) { onClick() }
             .size(40.dp)
             .clip(CircleShape)
             .background(colors.card)
-            .border(1.dp, colors.border, CircleShape)
-            .clickable { onClick() },
+            .border(1.dp, colors.border, CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = desc, tint = tint ?: colors.text, modifier = Modifier.size(19.dp))
+        Icon(icon, contentDescription = desc, tint = animatedColor(tint ?: colors.text), modifier = Modifier.size(19.dp))
     }
 }

@@ -3,6 +3,17 @@ package com.secondmind.app.ui.search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import com.secondmind.app.ui.components.bounceClick
+import com.secondmind.app.ui.components.animatedColor
+import com.secondmind.app.ui.components.Motion
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -149,12 +160,16 @@ fun SearchScreen(
                 },
                 modifier = Modifier.weight(1f)
             )
-            if (query.isNotBlank()) {
+            AnimatedVisibility(
+                visible = query.isNotBlank(),
+                enter = fadeIn(tween(Motion.Quick)) + scaleIn(tween(Motion.Short), initialScale = 0.5f),
+                exit = fadeOut(tween(Motion.Quick)) + scaleOut(tween(Motion.Quick), targetScale = 0.5f)
+            ) {
                 Icon(
                     Icons.Rounded.Close,
                     contentDescription = "Clear",
                     tint = colors.text2,
-                    modifier = Modifier.size(18.dp).clickable { query = "" }
+                    modifier = Modifier.bounceClick(0.8f) { query = "" }.size(18.dp)
                 )
             }
         }
@@ -168,10 +183,10 @@ fun SearchScreen(
                 val selected = activeFilter == f
                 Row(
                     modifier = Modifier
+                        .bounceClick(0.93f) { activeFilter = if (selected) null else f }
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (selected) colors.pop else colors.card)
-                        .border(1.dp, if (selected) colors.pop else colors.border, RoundedCornerShape(999.dp))
-                        .clickable { activeFilter = if (selected) null else f }
+                        .background(animatedColor(if (selected) colors.pop else colors.card))
+                        .border(1.dp, animatedColor(if (selected) colors.pop else colors.border), RoundedCornerShape(999.dp))
                         .padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -183,14 +198,22 @@ fun SearchScreen(
                         else -> null
                     }
                     if (icon != null) {
-                        Icon(icon, contentDescription = null, tint = if (selected) colors.onPop else colors.text2, modifier = Modifier.size(14.dp))
+                        Icon(icon, contentDescription = null, tint = animatedColor(if (selected) colors.onPop else colors.text2), modifier = Modifier.size(14.dp))
                     }
-                    Text(f, color = if (selected) colors.onPop else colors.text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                    Text(f, color = animatedColor(if (selected) colors.onPop else colors.text), fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
 
-        if (query.isBlank() && activeFilter == null) {
+        AnimatedContent(
+            targetState = query.isBlank() && activeFilter == null,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                fadeIn(tween(Motion.Medium, delayMillis = 60)) togetherWith fadeOut(tween(Motion.Short))
+            },
+            label = "searchContent"
+        ) { isDiscovery ->
+        if (isDiscovery) {
             // Discovery View matching 06-search-discovery/dark.png
             LazyColumn(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp + navBarBottom()),
@@ -205,10 +228,10 @@ fun SearchScreen(
                                 recentSearches.forEach { term ->
                                     Row(
                                         modifier = Modifier
+                                            .bounceClick(0.94f) { query = term }
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(colors.card)
                                             .border(1.dp, colors.border, RoundedCornerShape(999.dp))
-                                            .clickable { query = term }
                                             .padding(horizontal = 13.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -234,7 +257,7 @@ fun SearchScreen(
                                         color = if (highlight) colors.text else if (idx % 2 == 0) colors.aiText else colors.text2,
                                         fontSize = if (highlight) 18.sp else 14.5.sp,
                                         fontWeight = if (highlight) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                        modifier = Modifier.clickable {
+                                        modifier = Modifier.bounceClick(0.92f) {
                                             query = tag
                                             onRecordSearch(tag)
                                         }
@@ -261,10 +284,10 @@ fun SearchScreen(
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
+                                            .bounceClick(0.96f) { query = VaultCategories.shortLabel(cat) }
                                             .clip(RoundedCornerShape(20.dp))
                                             .background(accent.copy(alpha = if (colors.isDark) 0.12f else 0.14f))
                                             .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-                                            .clickable { query = VaultCategories.shortLabel(cat) }
                                             .padding(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(16.dp)
                                     ) {
@@ -296,6 +319,7 @@ fun SearchScreen(
                 items(filtered, key = { it.item.id }) { wrapper ->
                     SmartActionCard(
                         wrapper = wrapper,
+                        modifier = Modifier.animateItem(),
                         onCardClick = {
                             if (query.isNotBlank()) onRecordSearch(query)
                             onOpenDetail(wrapper.item.id)
@@ -310,6 +334,7 @@ fun SearchScreen(
                     )
                 }
             }
+        }
         }
     }
 }

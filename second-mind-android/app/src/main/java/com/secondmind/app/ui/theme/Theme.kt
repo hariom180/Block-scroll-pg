@@ -1,5 +1,9 @@
 package com.secondmind.app.ui.theme
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -82,7 +86,7 @@ val ChalkLightColors = VaultColors(
     skel2 = Color(0xFFF8F7F3)
 )
 
-val LocalVaultColors = staticCompositionLocalOf { OledDarkColors }
+val LocalVaultColors = compositionLocalOf { OledDarkColors }
 
 fun categoryColor(category: String): Color = when (category) {
     VaultCategories.TOOL -> Color(0xFF22D3EE)
@@ -119,6 +123,8 @@ fun SecondMindTheme(
         ThemePreference.SYSTEM -> isSystemInDarkTheme()
     }
     val vColors = if (useDark) OledDarkColors else ChalkLightColors
+    // Switching light/dark fades the colours instead of flipping them in one frame.
+    val shownColors = vColors.animated()
     val m3Scheme = if (useDark) {
         darkColorScheme(
             primary = vColors.pop,
@@ -141,7 +147,36 @@ fun SecondMindTheme(
         )
     }
 
-    CompositionLocalProvider(LocalVaultColors provides vColors) {
+    CompositionLocalProvider(LocalVaultColors provides shownColors) {
         MaterialTheme(colorScheme = m3Scheme, content = content)
     }
 }
+
+@Composable
+private fun animateThemeColor(target: Color): Color =
+    animateColorAsState(
+        targetValue = target,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "themeColor"
+    ).value
+
+@Composable
+private fun VaultColors.animated(): VaultColors = VaultColors(
+    isDark = isDark,
+    canvas = animateThemeColor(canvas),
+    card = animateThemeColor(card),
+    elev = animateThemeColor(elev),
+    glass = animateThemeColor(glass),
+    sheet = animateThemeColor(sheet),
+    border = animateThemeColor(border),
+    text = animateThemeColor(text),
+    text2 = animateThemeColor(text2),
+    pop = animateThemeColor(pop),
+    onPop = animateThemeColor(onPop),
+    ai = animateThemeColor(ai),
+    aiText = animateThemeColor(aiText),
+    mint = animateThemeColor(mint),
+    rec = animateThemeColor(rec),
+    skel = animateThemeColor(skel),
+    skel2 = animateThemeColor(skel2)
+)

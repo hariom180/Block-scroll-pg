@@ -2,7 +2,7 @@ package com.secondmind.app.ui.theme
 
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons

@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
             var showQuickAddSheet by remember { mutableStateOf(false) }
 
             val aiLog by prefs.aiLog.collectAsState()
+            val usage by prefs.usage.collectAsState()
 
             // Status and navigation bar colours follow the app's theme, not just the phone's.
             val useDark = when (settings.theme) {
@@ -218,7 +219,8 @@ class MainActivity : ComponentActivity() {
                                         onToggleAutoSave = { prefs.setAutoSaveCountdown(it) },
                                         onExportJson = { repo.exportVaultJson(items) },
                                         onClearAll = { scope.launch { repo.clearAll() } },
-                                        aiLog = aiLog
+                                        aiLog = aiLog,
+                                        usage = usage
                                     )
                                 }
                             }

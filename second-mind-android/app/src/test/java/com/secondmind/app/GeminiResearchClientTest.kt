@@ -1,6 +1,8 @@
 package com.secondmind.app
 
 import com.secondmind.app.data.local.AiLogEntry
+import com.secondmind.app.data.local.LimitKind
+import com.secondmind.app.data.local.UsageEvent
 import com.secondmind.app.data.local.VaultItemEntity
 import com.secondmind.app.data.remote.GeminiException
 import com.secondmind.app.data.remote.GeminiModels
@@ -125,5 +127,91 @@ class GeminiResearchClientTest {
         val body = JSONObject(server.takeRequest().body.readUtf8())
         val first = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0)
         assertEquals("https://www.youtube.com/watch?v=abc123XYZ", first.getJSONObject("file_data").getString("file_uri"))
+    }
+
+    private fun quotaFailure(quotaId: String, limit: String, retry: String) = MockResponse().setResponseCode(429).setBody(
+        JSONObject().put(
+            "error",
+            JSONObject()
+                .put("code", 429)
+                .put("message", "You exceeded your current quota, please check your plan and billing details.")
+                .put("status", "RESOURCE_EXHAUSTED")
+                .put(
+                    "details",
+                    JSONArray()
+                        .put(
+                            JSONObject()
+                                .put("@type", "type.googleapis.com/google.rpc.QuotaFailure")
+                                .put(
+                                    "violations",
+                                    JSONArray().put(
+                                        JSONObject()
+                                            .put("quotaMetric", "generativelanguage.googleapis.com/generate_content_free_tier_requests")
+                                            .put("quotaId", quotaId)
+                                            .put("quotaValue", limit)
+                                            .put("quotaDimensions", JSONObject().put("model", "gemini-3.5-flash-lite"))
+                                    )
+                                )
+                        )
+                        .put(JSONObject().put("@type", "type.googleapis.com/google.rpc.RetryInfo").put("retryDelay", retry))
+                )
+        ).toString()
+    )
+
+    @Test
+    fun dailyLimitErrorStatesTheLimitAndResetTime() {
+        server.enqueue(quotaFailure("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "20", "41s"))
+        server.enqueue(quotaFailure("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "20", "41s"))
+
+        val error = runCatching { client.enrichItem(item, "k", GeminiModels.FAST) }.exceptionOrNull() as GeminiException
+
+        assertEquals(429, error.code)
+        assertEquals(LimitKind.PER_DAY, error.quota?.kind)
+        assertEquals(20L, error.quota?.limit)
+        assertEquals(41, error.quota?.retryAfterSec)
+        assertTrue(error.message!!.contains("Daily free limit reached"))
+        assertTrue(error.message!!.contains("(20 a day)"))
+    }
+
+    @Test
+    fun searchRefusedWithLimitZeroIsReportedAsSearchNotIncluded() {
+        server.enqueue(quotaFailure("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "0", "10s"))
+        server.enqueue(reply(card, searched = false))
+        val usage = mutableListOf<UsageEvent>()
+        val tracked = GeminiResearchClient(server.url("/v1beta").toString(), log::add, usage::add)
+
+        tracked.enrichItem(item, "k", GeminiModels.FAST)
+
+        assertEquals(LimitKind.SEARCH, usage.first().quota?.kind)
+        assertTrue(usage.first().usedSearchTool)
+        assertEquals(listOf(429, 200), usage.map { it.code })
+    }
+
+    @Test
+    fun tokensAreCountedFromUsageMetadata() {
+        val parts = JSONArray().put(JSONObject().put("text", card))
+        val candidate = JSONObject().put("content", JSONObject().put("parts", parts))
+        val body = JSONObject()
+            .put("candidates", JSONArray().put(candidate))
+            .put("usageMetadata", JSONObject().put("promptTokenCount", 120).put("totalTokenCount", 200))
+        server.enqueue(MockResponse().setBody(body.toString()))
+        val usage = mutableListOf<UsageEvent>()
+        val tracked = GeminiResearchClient(server.url("/v1beta").toString(), log::add, usage::add)
+
+        tracked.enrichItem(item, "k", GeminiModels.FAST)
+
+        assertEquals(120L, usage.single().promptTokens)
+        assertEquals(80L, usage.single().outputTokens)
+    }
+
+    @Test
+    fun searchIsSkippedWhileKnownToBeRefused() {
+        server.enqueue(reply(card, searched = false))
+        val tracked = GeminiResearchClient(server.url("/v1beta").toString(), log::add, searchBlocked = { true })
+
+        tracked.enrichItem(item, "k", GeminiModels.FAST)
+
+        assertEquals(1, server.requestCount)
+        assertFalse(server.takeRequest().body.readUtf8().contains("google_search"))
     }
 }

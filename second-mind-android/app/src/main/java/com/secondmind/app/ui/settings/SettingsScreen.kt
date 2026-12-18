@@ -5,6 +5,10 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateContentSize
+import com.secondmind.app.data.local.LimitKind
+import com.secondmind.app.data.local.GeminiUsageState
+import com.secondmind.app.data.local.GeminiClock
 import kotlin.math.roundToInt
 import com.secondmind.app.ui.components.bounceClick
 import com.secondmind.app.ui.components.animatedColor
@@ -95,7 +99,8 @@ fun SettingsScreen(
     onToggleAutoSave: (Boolean) -> Unit,
     onExportJson: suspend () -> String,
     onClearAll: () -> Unit,
-    aiLog: List<AiLogEntry>
+    aiLog: List<AiLogEntry>,
+    usage: GeminiUsageState
 ) {
     val colors = LocalVaultColors.current
     val context = LocalContext.current
@@ -286,6 +291,9 @@ fun SettingsScreen(
                 }
             }
         }
+
+        // What Snag used today (Google offers no "quota left" call, so this is counted here)
+        item { UsageCard(usage = usage) }
 
         // Proof of what was actually sent to Gemini and what came back
         item {
@@ -498,5 +506,180 @@ private fun <T> SegmentedRow(
                 }
             }
         }
+    }
+}
+
+private fun modelLabel(model: String): String = when (model) {
+    GeminiModels.FAST -> "3.5 Flash-Lite"
+    GeminiModels.SMART -> "3.8 Flash"
+    else -> model
+}
+
+private fun compactCount(n: Long): String = when {
+    n >= 1_000_000 -> String.format(Locale.US, "%.2fM", n / 1_000_000.0)
+    n >= 1_000 -> String.format(Locale.US, "%.1fK", n / 1_000.0)
+    else -> n.toString()
+}
+
+@Composable
+private fun UsageCard(usage: GeminiUsageState) {
+    val colors = LocalVaultColors.current
+    val context = LocalContext.current
+    val now = System.currentTimeMillis()
+    val resetLabel = GeminiClock.nextResetLabel(now)
+    val searchBlocked = usage.searchBlockedUntil > now
+    val models = usage.byModel.entries.sortedByDescending { it.value.requests }
+    val clock = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val note = usage.lastLimit?.takeIf {
+        when (it.kind) {
+            LimitKind.PER_DAY -> GeminiClock.nextResetMillis(it.time) > now
+            LimitKind.SEARCH -> false // already explained by the "Web search is off" notice
+            else -> now - it.time < 10 * 60_000L
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.card)
+            .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Gemini usage today", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Daily limits reset $resetLabel", color = colors.text2, fontSize = 11.5.sp)
+        }
+
+        if (models.isEmpty()) {
+            Text("No Gemini request sent yet today.", color = colors.text2, fontSize = 12.5.sp)
+        }
+
+        models.forEach { (model, u) ->
+            val dailyLimit = usage.lastLimit
+                ?.takeIf { it.model == model && it.kind == LimitKind.PER_DAY }
+                ?.limit?.takeIf { it > 0 }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(modelLabel(model), color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    UsageStat("Requests", u.requests.toString(), Modifier.weight(1f))
+                    UsageStat("Tokens in", compactCount(u.promptTokens), Modifier.weight(1f))
+                    UsageStat("Tokens out", compactCount(u.outputTokens), Modifier.weight(1f))
+                    UsageStat("Web search", u.searchRequests.toString(), Modifier.weight(1f))
+                }
+                if (dailyLimit != null) {
+                    val used = (u.requests - u.limited).coerceAtLeast(0)
+                    val fraction = (used.toFloat() / dailyLimit).coerceIn(0f, 1f)
+                    UsageBar(fraction = fraction, color = if (fraction >= 0.9f) colors.rec else colors.mint)
+                    Text(
+                        "$used of $dailyLimit daily requests used (limit reported by Google)",
+                        color = colors.text2,
+                        fontSize = 11.5.sp
+                    )
+                }
+                if (u.limited > 0) {
+                    Text(
+                        "Google refused ${u.limited} request${if (u.limited == 1) "" else "s"} today because a limit was reached.",
+                        color = colors.rec,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+            }
+        }
+
+        if (searchBlocked) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.ai.copy(alpha = 0.12f))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text("Web search is off for now", color = colors.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Google refused Search for this key's quota, so Snag researches without it and links show as unverified. " +
+                        "Google lists Search for Gemini 3 models only on paid plans. Tap Test Key to check again.",
+                    color = colors.text2,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp
+                )
+            }
+        }
+
+        if (note != null) {
+            val text = when (note.kind) {
+                LimitKind.PER_DAY -> "Daily limit reached at ${clock.format(Date(note.time))}. It resets at $resetLabel."
+                LimitKind.PER_MINUTE -> "Per-minute limit reached at ${clock.format(Date(note.time))}. Try again in about " +
+                    "${note.retryAfterSec ?: 60} seconds."
+                else -> "A usage limit was reached at ${clock.format(Date(note.time))}. Try again in a while."
+            }
+            Text(text, color = colors.rec, fontSize = 12.sp, lineHeight = 17.sp)
+        }
+
+        Text(
+            "Google does not tell apps how much free quota is left. These numbers are counted on this phone only, " +
+                "so other apps using the same key are not included. For the exact figure, open Google's dashboard.",
+            color = colors.text2,
+            fontSize = 11.5.sp,
+            lineHeight = 16.sp
+        )
+        Box(
+            modifier = Modifier
+                .bounceClick(0.96f) { openExternalUrl(context, "https://aistudio.google.com/rate-limit") }
+                .clip(RoundedCornerShape(999.dp))
+                .background(colors.elev)
+                .border(1.dp, colors.border, RoundedCornerShape(999.dp))
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Text("Open Google usage dashboard", color = colors.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun UsageStat(label: String, value: String, modifier: Modifier = Modifier) {
+    val colors = LocalVaultColors.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.elev)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(value, color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(label, color = colors.text2, fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun UsageBar(fraction: Float, color: androidx.compose.ui.graphics.Color) {
+    val colors = LocalVaultColors.current
+    val shown by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = tween(Motion.Long, easing = Motion.Emphasized),
+        label = "usageBar"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(8.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(colors.elev)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(shown)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(999.dp))
+                .background(color)
+        )
     }
 }

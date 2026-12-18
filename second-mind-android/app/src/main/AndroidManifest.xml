@@ -34,7 +34,7 @@
             android:name=".share.ShareReceiverActivity"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:launchMode="singleTask"
+            android:taskAffinity=""
             android:theme="@style/Theme.SecondMind.TransparentOverlay"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

@@ -44,13 +44,17 @@ class AppPreferences(context: Context) {
 
     fun setGeminiApiKey(key: String) {
         val cleaned = key.trim()
+        val changed = cleaned != _settings.value.geminiApiKey
         prefs.edit().putString("gemini_api_key", cleaned).apply()
         _settings.value = _settings.value.copy(geminiApiKey = cleaned)
+        if (changed) clearSearchBlock()
     }
 
     fun setGeminiModel(model: String) {
+        val changed = model != _settings.value.geminiModel
         prefs.edit().putString("gemini_model", model).apply()
         _settings.value = _settings.value.copy(geminiModel = model)
+        if (changed) clearSearchBlock()
     }
 
     fun setTheme(theme: ThemePreference) {
@@ -100,4 +104,61 @@ class AppPreferences(context: Context) {
             AiLogEntry(o.getLong("time"), o.getString("model"), o.getInt("code"), o.getLong("millis"), o.getString("note"))
         }
     }.getOrDefault(emptyList())
+
+    // --- Gemini usage counted on this phone (Google offers no "quota left" call) ---
+
+    private val _usage = MutableStateFlow(rolledOver(GeminiUsageState.fromJson(prefs.getString("gemini_usage", null))))
+    val usage: StateFlow<GeminiUsageState> = _usage.asStateFlow()
+
+    private fun rolledOver(state: GeminiUsageState, now: Long = System.currentTimeMillis()): GeminiUsageState {
+        val today = GeminiClock.pacificDay(now)
+        return if (state.day == today) state else state.copy(day = today, byModel = emptyMap())
+    }
+
+    fun isSearchBlocked(): Boolean = _usage.value.searchBlockedUntil > System.currentTimeMillis()
+
+    @Synchronized
+    fun clearSearchBlock() {
+        saveUsage(_usage.value.copy(searchBlockedUntil = 0L))
+    }
+
+    @Synchronized
+    fun recordUsage(e: UsageEvent) {
+        val state = rolledOver(_usage.value, e.time)
+        val before = state.byModel[e.model] ?: ModelUsage()
+        val ok = e.code in 200..299
+        val limited = e.code == 429
+        val after = before.copy(
+            requests = before.requests + 1,
+            ok = before.ok + if (ok) 1 else 0,
+            limited = before.limited + if (limited) 1 else 0,
+            failed = before.failed + if (!ok && !limited) 1 else 0,
+            promptTokens = before.promptTokens + e.promptTokens,
+            outputTokens = before.outputTokens + e.outputTokens,
+            searchRequests = before.searchRequests + if (ok && e.usedSearchTool) 1 else 0
+        )
+        var blockedUntil = state.searchBlockedUntil
+        var last = state.lastLimit
+        if (limited) {
+            val q = e.quota
+            last = LimitNote(e.time, e.model, q?.kind ?: LimitKind.UNKNOWN, q?.limit, q?.retryAfterSec)
+            if (e.usedSearchTool) {
+                val until = when {
+                    q?.kind == LimitKind.PER_MINUTE -> e.time + (q?.retryAfterSec ?: 60).coerceIn(10, 180) * 1000L
+                    q?.kind == LimitKind.SEARCH || q?.kind == LimitKind.PER_DAY || q?.limit == 0L ->
+                        GeminiClock.nextResetMillis(e.time)
+                    else -> e.time + 30 * 60_000L
+                }
+                blockedUntil = maxOf(blockedUntil, until)
+            }
+        } else if (ok && e.usedSearchTool) {
+            blockedUntil = 0L
+        }
+        saveUsage(state.copy(byModel = state.byModel + (e.model to after), lastLimit = last, searchBlockedUntil = blockedUntil))
+    }
+
+    private fun saveUsage(state: GeminiUsageState) {
+        prefs.edit().putString("gemini_usage", state.toJson()).apply()
+        _usage.value = state
+    }
 }

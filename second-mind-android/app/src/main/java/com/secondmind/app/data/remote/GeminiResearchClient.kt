@@ -11,6 +11,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import com.secondmind.app.data.local.AiLogEntry
+import com.secondmind.app.data.local.GeminiClock
+import com.secondmind.app.data.local.LimitKind
+import com.secondmind.app.data.local.QuotaInfo
+import com.secondmind.app.data.local.UsageEvent
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -35,13 +39,23 @@ object GeminiModels {
 }
 
 /** code is the HTTP status, or 0 when no response arrived. */
-class GeminiException(val code: Int, message: String, val badKey: Boolean = false) : IOException(message) {
+class GeminiException(
+    val code: Int,
+    message: String,
+    val badKey: Boolean = false,
+    /** For HTTP 429: what Google said about the limit that was hit. */
+    val quota: QuotaInfo? = null
+) : IOException(message) {
     val retryable: Boolean get() = code == 0 || code == 408 || code == 429 || code >= 500
 }
 
 class GeminiResearchClient(
     private val baseUrl: String = "https://generativelanguage.googleapis.com/v1beta",
-    private val onLog: (AiLogEntry) -> Unit = {}
+    private val onLog: (AiLogEntry) -> Unit = {},
+    /** Called after every answer from Gemini, so the app can keep daily request and token counts. */
+    private val onUsage: (UsageEvent) -> Unit = {},
+    /** True while the key's quota is known to refuse Google Search: Snag then skips it. */
+    private val searchBlocked: () -> Boolean = { false }
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(25, TimeUnit.SECONDS)
@@ -101,8 +115,15 @@ STRICT RULES:
             callGemini(apiKey, model, question, useGoogleSearch = true, purpose = "Search test", withSystemPrompt = false)
         }
         val searchNote = search.fold(
-            onSuccess = { "Google Search works." },
-            onFailure = { "Google Search failed, so links will show as unverified: ${it.message}" }
+            onSuccess = { "Google Search works, so links can be verified." },
+            onFailure = {
+                val e = it as? GeminiException
+                if (e?.code == 429) {
+                    "Google Search is not available on this key's quota right now, so Snag will research without it and links will show as unverified."
+                } else {
+                    "Google Search check failed, so links will show as unverified (${it.message})."
+                }
+            }
         )
         "Connected. $model replied in ${seconds}s. $searchNote"
     }
@@ -146,11 +167,13 @@ STRICT RULES:
         otherParts.add(JSONObject().put("text", prompt.toString()))
 
         // (search, video): start with everything, then drop whatever this key or model refuses.
-        val attempts = if (videoPart != null) {
+        val all = if (videoPart != null) {
             listOf(true to true, false to true, true to false, false to false)
         } else {
             listOf(true to false, false to false)
         }
+        // Once Google has said "no search on this quota", do not spend a request (and seconds) proving it again.
+        val attempts = if (searchBlocked()) all.filter { !it.first } else all
 
         var lastError: GeminiException? = null
         for ((useSearch, useVideo) in attempts) {
@@ -210,26 +233,35 @@ STRICT RULES:
             throw GeminiException(0, message)
         }
 
+        val root = runCatching { JSONObject(body) }.getOrNull()
+
         if (code !in 200..299) {
-            val detail = runCatching { JSONObject(body).getJSONObject("error").getString("message") }
-                .getOrDefault(body)
-                .replace("\n", " ")
-                .take(220)
+            val errorObj = root?.optJSONObject("error")
+            val rawMessage = (errorObj?.optString("message").orEmpty().ifBlank { body }).replace("\n", " ")
+            val detail = rawMessage.take(220)
             val badKey = code == 401 || (code == 400 && (body.contains("API_KEY_INVALID") || detail.contains("API key", true)))
+            val quota = if (code == 429) parseQuota(errorObj, rawMessage, model, useGoogleSearch) else null
             val lead = when {
                 badKey -> "Gemini rejected the API key. Copy it again from AI Studio."
                 code == 403 -> "This key is not allowed to make that request."
                 code == 404 -> "Model $model is not available for this key."
-                code == 429 -> "Usage limit reached. Try again in a while."
+                code == 429 -> limitMessage(quota, model)
                 code >= 500 -> "Gemini is busy right now."
                 else -> "Gemini refused the request."
             }
-            val message = "$lead (HTTP $code: $detail)"
+            // For limits the lead already says everything; the raw Google text is long and links-heavy.
+            val message = if (code == 429) "$lead (HTTP 429)" else "$lead (HTTP $code: $detail)"
+            onUsage(UsageEvent(started, model, code, usedSearchTool = useGoogleSearch, quota = quota))
             log(code, message)
-            throw GeminiException(code, message, badKey)
+            throw GeminiException(code, message, badKey, quota)
         }
 
-        val root = runCatching { JSONObject(body) }.getOrNull()
+        val usageMeta = root?.optJSONObject("usageMetadata")
+        val promptTokens = usageMeta?.optLong("promptTokenCount", 0L) ?: 0L
+        val totalTokens = usageMeta?.optLong("totalTokenCount", 0L) ?: 0L
+        val outputTokens = maxOf(totalTokens - promptTokens, usageMeta?.optLong("candidatesTokenCount", 0L) ?: 0L)
+        onUsage(UsageEvent(started, model, code, promptTokens, outputTokens, usedSearchTool = useGoogleSearch))
+
         val candidate = root?.optJSONArray("candidates")?.optJSONObject(0)
         val outParts = candidate?.optJSONObject("content")?.optJSONArray("parts")
         val text = StringBuilder()
@@ -260,6 +292,60 @@ STRICT RULES:
             }
         )
         return Reply(text.toString().trim(), searched)
+    }
+
+    /** Reads Google's own description of the quota that was hit (metric, limit, retry delay). */
+    private fun parseQuota(error: JSONObject?, rawMessage: String, model: String, usedSearch: Boolean): QuotaInfo {
+        var metric = ""
+        var quotaId = ""
+        var limit: Long? = null
+        var retry: Int? = null
+        var violatedModel: String? = null
+        val details = error?.optJSONArray("details")
+        if (details != null) {
+            for (i in 0 until details.length()) {
+                val d = details.optJSONObject(i) ?: continue
+                val type = d.optString("@type")
+                if (type.endsWith("QuotaFailure")) {
+                    val v = d.optJSONArray("violations")?.optJSONObject(0)
+                    if (v != null) {
+                        metric = v.optString("quotaMetric")
+                        quotaId = v.optString("quotaId")
+                        limit = v.optString("quotaValue").toLongOrNull()
+                        violatedModel = v.optJSONObject("quotaDimensions")?.optString("model")?.ifBlank { null }
+                    }
+                } else if (type.endsWith("RetryInfo")) {
+                    retry = d.optString("retryDelay").removeSuffix("s").toDoubleOrNull()?.let { Math.ceil(it).toInt() }
+                }
+            }
+        }
+        // Older error bodies only carry this information inside the message text.
+        if (limit == null) limit = Regex("""limit: (\d+)""").find(rawMessage)?.groupValues?.get(1)?.toLongOrNull()
+        if (retry == null) {
+            retry = Regex("""[Rr]etry in ([0-9.]+)\s*s""").find(rawMessage)?.groupValues?.get(1)
+                ?.toDoubleOrNull()?.let { Math.ceil(it).toInt() }
+        }
+        val id = "$quotaId $metric".lowercase(Locale.US)
+        var kind = when {
+            "ground" in id || "search" in id -> LimitKind.SEARCH
+            "perday" in id || "per_day" in id || "daily" in id -> LimitKind.PER_DAY
+            "perminute" in id || "per_minute" in id -> LimitKind.PER_MINUTE
+            else -> LimitKind.UNKNOWN
+        }
+        // A request that asked for Search and was told "limit 0" means Search itself is not in this quota.
+        if (usedSearch && (kind == LimitKind.UNKNOWN || limit == 0L)) kind = LimitKind.SEARCH
+        return QuotaInfo(kind, metric, limit, retry, violatedModel ?: model)
+    }
+
+    private fun limitMessage(q: QuotaInfo?, model: String): String = when (q?.kind) {
+        LimitKind.SEARCH -> "Google Search is not included in this key's free quota for $model."
+        LimitKind.PER_DAY ->
+            "Daily free limit reached for $model${q.limit?.takeIf { it > 0 }?.let { " ($it a day)" }.orEmpty()}. " +
+                "It resets at ${GeminiClock.nextResetLabel()} (midnight Pacific time)."
+        LimitKind.PER_MINUTE ->
+            "Too many requests this minute for $model. Try again" +
+                (q.retryAfterSec?.let { " in ${it}s" } ?: " in a minute") + "."
+        else -> "Usage limit reached for $model. Try again in a while."
     }
 
     private fun youtubeWatchUrl(url: String): String {

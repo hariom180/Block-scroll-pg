@@ -55,6 +55,13 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.animation.scaleIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -192,15 +199,17 @@ fun SettingsScreen(
                     )
                 }
 
-                // Model Selector Pills
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Gemini Model", color = colors.text2, fontSize = 12.sp)
-                    SegmentedRow(
-                        options = listOf(GeminiModels.FAST to "3.5 Flash-Lite", GeminiModels.SMART to "3.8 Flash"),
-                        selectedKey = settings.geminiModel,
-                        onSelect = onSelectModel
-                    )
-                }
+                // Model choice: a plain row that opens a list, like the settings in Google apps
+                ChoiceRow(
+                    title = "Gemini model",
+                    options = listOf(
+                        Choice(GeminiModels.FAST, "3.5 Flash-Lite", "Fast and light on your free limit. Recommended."),
+                        Choice(GeminiModels.SMART, "3.8 Flash", "Smarter answers, uses more of your free limit.")
+                    ),
+                    selected = settings.geminiModel,
+                    onSelect = onSelectModel,
+                    contentPadding = PaddingValues(vertical = 4.dp)
+                )
 
                 // Save + Test Buttons
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -341,59 +350,51 @@ fun SettingsScreen(
                     .clip(RoundedCornerShape(24.dp))
                     .background(colors.card)
                     .border(1.dp, colors.border, RoundedCornerShape(24.dp))
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(vertical = 8.dp)
             ) {
-                Text("Preferences", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Preferences",
+                    color = colors.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 4.dp)
+                )
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Theme", color = colors.text2, fontSize = 12.5.sp)
-                    SegmentedRow(
-                        options = listOf(
-                            ThemePreference.OLED_DARK to "OLED Dark",
-                            ThemePreference.CHALK_LIGHT to "Editorial Light",
-                            ThemePreference.SYSTEM to "System"
-                        ),
-                        selectedKey = settings.theme,
-                        onSelect = onSelectTheme
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Default vault layout", color = colors.text2, fontSize = 12.5.sp)
-                    SegmentedRow(
-                        options = listOf(
-                            LayoutPreference.RICH_LIST to "Rich List",
-                            LayoutPreference.GRID_2COL to "2-Col Grid"
-                        ),
-                        selectedKey = settings.defaultLayout,
-                        onSelect = onSelectLayout
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("AI search questions per day", color = colors.text2, fontSize = 12.5.sp)
-                    SegmentedRow(
-                        options = listOf(10 to "10", 20 to "20", 50 to "50"),
-                        selectedKey = settings.aiAskLimit,
-                        onSelect = onSelectAskLimit
-                    )
-                    Text(
-                        "Each AI question sends only a few matching saves and a short reply is returned, so it uses very few free tokens. Normal search never uses any.",
-                        color = colors.text2,
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("YouTube auto-save countdown", color = colors.text2, fontSize = 12.5.sp)
-                    SegmentedRow(
-                        options = listOf(true to "3.5s", false to "Manual"),
-                        selectedKey = settings.autoSaveCountdown,
-                        onSelect = onToggleAutoSave
-                    )
-                }
+                ChoiceRow(
+                    title = "Theme",
+                    options = listOf(
+                        Choice(ThemePreference.OLED_DARK, "OLED Dark", "Pure black, easy on the eyes and the battery."),
+                        Choice(ThemePreference.CHALK_LIGHT, "Editorial Light", "Bright and paper-like."),
+                        Choice(ThemePreference.SYSTEM, "System default", "Follow your phone's dark or light setting.")
+                    ),
+                    selected = settings.theme,
+                    onSelect = onSelectTheme
+                )
+                SettingsDivider()
+                ChoiceRow(
+                    title = "Vault layout",
+                    options = listOf(
+                        Choice(LayoutPreference.RICH_LIST, "Rich list", "One card per row with the full summary."),
+                        Choice(LayoutPreference.GRID_2COL, "2-column grid", "Two compact cards per row.")
+                    ),
+                    selected = settings.defaultLayout,
+                    onSelect = onSelectLayout
+                )
+                SettingsDivider()
+                ChoiceRow(
+                    title = "AI search limit",
+                    options = listOf(10, 20, 50).map { Choice(it, "$it questions a day") },
+                    selected = settings.aiAskLimit,
+                    onSelect = onSelectAskLimit,
+                    hint = "Each AI question sends only a few matching saves and gets a short reply, so it uses very few free tokens. Normal search never uses any."
+                )
+                SettingsDivider()
+                SwitchRow(
+                    title = "YouTube auto-save",
+                    description = "Save a shared YouTube link by itself after 3.5 seconds. Turn off to confirm each save yourself.",
+                    checked = settings.autoSaveCountdown,
+                    onCheckedChange = onToggleAutoSave
+                )
             }
         }
 
@@ -451,77 +452,180 @@ fun SettingsScreen(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Snag · v1.0.2 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.3 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
             }
         }
     }
 }
 
+private data class Choice<T>(val key: T, val label: String, val description: String? = null)
+
 @Composable
-private fun <T> SegmentedRow(
-    options: List<Pair<T, String>>,
-    selectedKey: T,
-    onSelect: (T) -> Unit
+private fun SettingsDivider() {
+    val colors = LocalVaultColors.current
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 18.dp)
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(colors.border)
+    )
+}
+
+/** A settings line: the name, the current value under it, and a list of choices in a dialog when tapped. */
+@Composable
+private fun <T> ChoiceRow(
+    title: String,
+    options: List<Choice<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    hint: String? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
 ) {
     val colors = LocalVaultColors.current
-    val gap = 4.dp
-    val count = options.size.coerceAtLeast(1)
-    val foundIndex = options.indexOfFirst { it.first == selectedKey }
-    BoxWithConstraints(
+    var open by remember { mutableStateOf(false) }
+    val current = options.firstOrNull { it.key == selected }?.label.orEmpty()
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(999.dp))
-            .background(colors.canvas)
-            .border(1.dp, colors.border, RoundedCornerShape(999.dp))
-            .padding(4.dp)
+            .bounceClick(0.985f) { open = true }
+            .padding(contentPadding),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        val segmentWidth = (maxWidth - gap * (count - 1)) / count
-        val stepPx = with(LocalDensity.current) { (segmentWidth + gap).toPx() }
-        // The lime pill glides to the chosen option.
-        val indicator by animateFloatAsState(
-            targetValue = foundIndex.coerceAtLeast(0).toFloat(),
-            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-            label = "segmentIndicator"
-        )
-        val pillAlpha by animateFloatAsState(
-            targetValue = if (foundIndex >= 0) 1f else 0f,
-            animationSpec = tween(Motion.Short),
-            label = "segmentAlpha"
-        )
-        Box(modifier = Modifier.matchParentSize()) {
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset((indicator * stepPx).roundToInt(), 0) }
-                    .width(segmentWidth)
-                    .fillMaxHeight()
-                    .graphicsLayer { alpha = pillAlpha }
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(colors.pop)
-            )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = colors.text, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+            Text(current, color = colors.text2, fontSize = 12.5.sp, maxLines = 1)
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(gap)
-        ) {
-            options.forEach { (key, label) ->
-                val selected = key == selectedKey
-                Box(
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = colors.text2,
+            modifier = Modifier.size(22.dp)
+        )
+    }
+
+    if (open) {
+        Dialog(onDismissRequest = { open = false }) {
+            val visible = remember { MutableTransitionState(false).apply { targetState = true } }
+            AnimatedVisibility(
+                visibleState = visible,
+                enter = fadeIn(tween(Motion.Short)) + scaleIn(initialScale = 0.92f, animationSpec = tween(Motion.Short))
+            ) {
+                Column(
                     modifier = Modifier
-                        .bounceClick(0.95f) { onSelect(key) }
-                        .weight(1f)
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(colors.card)
+                        .border(1.dp, colors.border, RoundedCornerShape(28.dp))
+                        .padding(top = 22.dp, bottom = 10.dp)
                 ) {
                     Text(
-                        text = label,
-                        color = animatedColor(if (selected) colors.onPop else colors.text2),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
+                        title,
+                        color = colors.text,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 24.dp)
                     )
+                    if (hint != null) {
+                        Text(
+                            hint,
+                            color = colors.text2,
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    options.forEach { option ->
+                        val isSelected = option.key == selected
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bounceClick(0.985f) {
+                                    onSelect(option.key)
+                                    open = false
+                                }
+                                .padding(horizontal = 24.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = null,
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = colors.pop,
+                                    unselectedColor = colors.text2
+                                )
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    option.label,
+                                    color = colors.text,
+                                    fontSize = 15.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                                if (option.description != null) {
+                                    Text(option.description, color = colors.text2, fontSize = 12.sp, lineHeight = 16.sp)
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Text(
+                            "Cancel",
+                            color = colors.aiText,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .bounceClick(0.94f) { open = false }
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/** An on/off setting: name, a line of explanation, and a switch at the end. */
+@Composable
+private fun SwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val colors = LocalVaultColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .bounceClick(0.985f) { onCheckedChange(!checked) }
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = colors.text, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+            Text(description, color = colors.text2, fontSize = 12.5.sp, lineHeight = 17.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.onPop,
+                checkedTrackColor = colors.pop,
+                checkedBorderColor = colors.pop,
+                uncheckedThumbColor = colors.text2,
+                uncheckedTrackColor = colors.canvas,
+                uncheckedBorderColor = colors.border
+            )
+        )
     }
 }
 

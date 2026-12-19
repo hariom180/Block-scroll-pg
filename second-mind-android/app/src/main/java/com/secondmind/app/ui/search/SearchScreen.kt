@@ -75,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
@@ -555,76 +556,65 @@ fun SearchScreen(
     }
 }
 
+/** Two separate buttons, like the chips under Google's search bar: the chosen one is filled, the other is outlined. */
 @Composable
 private fun ModeTabs(aiMode: Boolean, onSelect: (Boolean) -> Unit) {
     val colors = LocalVaultColors.current
-    val gap = 4.dp
-    BoxWithConstraints(
-        modifier = Modifier
-            .padding(horizontal = 16.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(999.dp))
-            .background(colors.card)
-            .border(1.dp, colors.border, RoundedCornerShape(999.dp))
-            .padding(4.dp)
+    Row(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        val segment = (maxWidth - gap) / 2
-        val stepPx = with(LocalDensity.current) { (segment + gap).toPx() }
-        val position by animateFloatAsState(
-            targetValue = if (aiMode) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-            label = "modeIndicator"
-        )
-        Box(modifier = Modifier.matchParentSize()) {
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset((position * stepPx).roundToInt(), 0) }
-                    .width(segment)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(animatedColor(if (aiMode) colors.ai else colors.pop))
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            ModeTab(
-                label = "Search",
-                icon = Icons.Rounded.Search,
-                tint = animatedColor(if (!aiMode) colors.onPop else colors.text2),
-                modifier = Modifier.weight(1f)
-            ) { onSelect(false) }
-            ModeTab(
-                label = "AI mode",
-                icon = Icons.Rounded.AutoAwesome,
-                tint = animatedColor(if (aiMode) Color.White else colors.text2),
-                modifier = Modifier.weight(1f)
-            ) { onSelect(true) }
-        }
+        ModeChip(
+            label = "Search",
+            icon = Icons.Rounded.Search,
+            selected = !aiMode,
+            fill = SolidColor(colors.pop),
+            edge = SolidColor(colors.border),
+            selectedContent = colors.onPop
+        ) { onSelect(false) }
+        ModeChip(
+            label = "AI Mode",
+            icon = Icons.Rounded.AutoAwesome,
+            selected = aiMode,
+            fill = SolidColor(colors.ai),
+            edge = Brush.horizontalGradient(listOf(colors.ai, colors.aiText)),
+            selectedContent = Color.White
+        ) { onSelect(true) }
     }
 }
 
 @Composable
-private fun ModeTab(
+private fun ModeChip(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color,
-    modifier: Modifier = Modifier,
+    selected: Boolean,
+    fill: Brush,
+    edge: Brush,
+    selectedContent: Color,
     onClick: () -> Unit
 ) {
+    val colors = LocalVaultColors.current
+    val shape = RoundedCornerShape(999.dp)
+    val fillAlpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = tween(Motion.Short),
+        label = "modeChipFill"
+    )
+    val content = animatedColor(if (selected) selectedContent else colors.text)
     Row(
-        modifier = modifier
-            .bounceClick(0.96f) { onClick() }
-            .padding(vertical = 9.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier
+            .bounceClick(0.95f) { onClick() }
+            .clip(shape)
+            .background(colors.card)
+            .background(brush = fill, shape = shape, alpha = fillAlpha)
+            .border(1.dp, edge, shape)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-        Text(
-            text = label,
-            color = tint,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 6.dp)
-        )
+        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(17.dp))
+        Text(text = label, color = content, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

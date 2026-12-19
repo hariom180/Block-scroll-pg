@@ -17,7 +17,9 @@ data class UserSettings(
     val theme: ThemePreference = ThemePreference.OLED_DARK,
     val defaultLayout: LayoutPreference = LayoutPreference.RICH_LIST,
     val autoSaveCountdown: Boolean = true,
-    val recentSearches: List<String> = emptyList()
+    val recentSearches: List<String> = emptyList(),
+    /** Most AI-mode questions Snag will send to Gemini per day (a guard for the free quota). */
+    val aiAskLimit: Int = 20
 )
 
 class AppPreferences(context: Context) {
@@ -38,7 +40,8 @@ class AppPreferences(context: Context) {
             theme = runCatching { ThemePreference.valueOf(themeName) }.getOrDefault(ThemePreference.OLED_DARK),
             defaultLayout = runCatching { LayoutPreference.valueOf(layoutName) }.getOrDefault(LayoutPreference.RICH_LIST),
             autoSaveCountdown = prefs.getBoolean("auto_save_countdown", true),
-            recentSearches = searches
+            recentSearches = searches,
+            aiAskLimit = prefs.getInt("ai_ask_limit", 20).coerceIn(1, 200)
         )
     }
 
@@ -70,6 +73,18 @@ class AppPreferences(context: Context) {
     fun setAutoSaveCountdown(enabled: Boolean) {
         prefs.edit().putBoolean("auto_save_countdown", enabled).apply()
         _settings.value = _settings.value.copy(autoSaveCountdown = enabled)
+    }
+
+    fun setAiAskLimit(limit: Int) {
+        val safe = limit.coerceIn(1, 200)
+        prefs.edit().putInt("ai_ask_limit", safe).apply()
+        _settings.value = _settings.value.copy(aiAskLimit = safe)
+    }
+
+    fun removeRecentSearch(query: String) {
+        val updated = _settings.value.recentSearches.filterNot { it.equals(query, ignoreCase = true) }
+        prefs.edit().putString("recent_searches", updated.joinToString("||")).apply()
+        _settings.value = _settings.value.copy(recentSearches = updated)
     }
 
     fun addRecentSearch(query: String) {
@@ -135,7 +150,8 @@ class AppPreferences(context: Context) {
             failed = before.failed + if (!ok && !limited) 1 else 0,
             promptTokens = before.promptTokens + e.promptTokens,
             outputTokens = before.outputTokens + e.outputTokens,
-            searchRequests = before.searchRequests + if (ok && e.usedSearchTool) 1 else 0
+            searchRequests = before.searchRequests + if (ok && e.usedSearchTool) 1 else 0,
+            asks = before.asks + if (ok && e.isAsk) 1 else 0
         )
         var blockedUntil = state.searchBlockedUntil
         var last = state.lastLimit

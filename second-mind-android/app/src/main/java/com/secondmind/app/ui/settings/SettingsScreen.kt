@@ -96,6 +96,7 @@ fun SettingsScreen(
     onSelectModel: (String) -> Unit,
     onSelectTheme: (ThemePreference) -> Unit,
     onSelectLayout: (LayoutPreference) -> Unit,
+    onSelectAskLimit: (Int) -> Unit,
     onToggleAutoSave: (Boolean) -> Unit,
     onExportJson: suspend () -> String,
     onClearAll: () -> Unit,
@@ -371,6 +372,21 @@ fun SettingsScreen(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("AI search questions per day", color = colors.text2, fontSize = 12.5.sp)
+                    SegmentedRow(
+                        options = listOf(10 to "10", 20 to "20", 50 to "50"),
+                        selectedKey = settings.aiAskLimit,
+                        onSelect = onSelectAskLimit
+                    )
+                    Text(
+                        "Each AI question sends only a few matching saves and a short reply is returned, so it uses very few free tokens. Normal search never uses any.",
+                        color = colors.text2,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("YouTube auto-save countdown", color = colors.text2, fontSize = 12.5.sp)
                     SegmentedRow(
                         options = listOf(true to "3.5s", false to "Manual"),
@@ -559,6 +575,15 @@ private fun UsageCard(usage: GeminiUsageState) {
 
         if (models.isEmpty()) {
             Text("No Gemini request sent yet today.", color = colors.text2, fontSize = 12.5.sp)
+        }
+
+        val asks = usage.asksToday()
+        if (asks > 0) {
+            Text(
+                "AI search questions answered today: $asks",
+                color = colors.text2,
+                fontSize = 12.5.sp
+            )
         }
 
         models.forEach { (model, u) ->

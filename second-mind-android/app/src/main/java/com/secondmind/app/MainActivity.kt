@@ -202,9 +202,14 @@ class MainActivity : ComponentActivity() {
                                         allItems = items,
                                         recentSearches = settings.recentSearches,
                                         onRecordSearch = { prefs.addRecentSearch(it) },
+                                        onRemoveRecent = { prefs.removeRecentSearch(it) },
                                         onOpenDetail = { openedCardId = it },
                                         onTogglePin = { id, pinned -> scope.launch { repo.togglePin(id, pinned) } },
-                                        onOpenSettings = { selectedTab = 2 }
+                                        onOpenSettings = { selectedTab = 2 },
+                                        hasApiKey = settings.geminiApiKey.isNotBlank(),
+                                        askLimit = settings.aiAskLimit,
+                                        asksToday = usage.asksToday(),
+                                        onAskAi = { question -> app.container.aiSearch.ask(question, items) }
                                     )
                                     else -> SettingsScreen(
                                         settings = settings,
@@ -216,6 +221,7 @@ class MainActivity : ComponentActivity() {
                                         onSelectModel = { prefs.setGeminiModel(it) },
                                         onSelectTheme = { prefs.setTheme(it) },
                                         onSelectLayout = { prefs.setDefaultLayout(it) },
+                                        onSelectAskLimit = { prefs.setAiAskLimit(it) },
                                         onToggleAutoSave = { prefs.setAutoSaveCountdown(it) },
                                         onExportJson = { repo.exportVaultJson(items) },
                                         onClearAll = { scope.launch { repo.clearAll() } },

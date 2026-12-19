@@ -28,7 +28,9 @@ data class UsageEvent(
     val outputTokens: Long = 0,
     /** True when the request asked Gemini to use Google Search. */
     val usedSearchTool: Boolean = false,
-    val quota: QuotaInfo? = null
+    val quota: QuotaInfo? = null,
+    /** True for a question asked in the Search tab's AI mode. */
+    val isAsk: Boolean = false
 )
 
 data class ModelUsage(
@@ -38,7 +40,9 @@ data class ModelUsage(
     val failed: Int = 0,
     val promptTokens: Long = 0,
     val outputTokens: Long = 0,
-    val searchRequests: Int = 0
+    val searchRequests: Int = 0,
+    /** AI-mode questions that got an answer. */
+    val asks: Int = 0
 )
 
 data class LimitNote(
@@ -67,7 +71,7 @@ data class GeminiUsageState(
                 name,
                 JSONObject().put("requests", u.requests).put("ok", u.ok).put("limited", u.limited)
                     .put("failed", u.failed).put("prompt", u.promptTokens).put("output", u.outputTokens)
-                    .put("search", u.searchRequests)
+                    .put("search", u.searchRequests).put("asks", u.asks)
             )
         }
         val root = JSONObject().put("day", day).put("models", models).put("blockedUntil", searchBlockedUntil)
@@ -81,6 +85,10 @@ data class GeminiUsageState(
         return root.toString()
     }
 
+    /** AI-mode questions answered today (the counters roll over at midnight Pacific). */
+    fun asksToday(): Int =
+        if (day == GeminiClock.pacificDay()) byModel.values.sumOf { it.asks } else 0
+
     companion object {
         fun fromJson(raw: String?): GeminiUsageState = runCatching {
             val root = JSONObject(raw ?: return@runCatching GeminiUsageState())
@@ -91,7 +99,8 @@ data class GeminiUsageState(
                 map[name] = ModelUsage(
                     requests = o.optInt("requests"), ok = o.optInt("ok"), limited = o.optInt("limited"),
                     failed = o.optInt("failed"), promptTokens = o.optLong("prompt"),
-                    outputTokens = o.optLong("output"), searchRequests = o.optInt("search")
+                    outputTokens = o.optLong("output"), searchRequests = o.optInt("search"),
+                    asks = o.optInt("asks")
                 )
             }
             val last = root.optJSONObject("last")?.let {

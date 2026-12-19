@@ -32,6 +32,9 @@ data class EnrichedResult(
     val links: List<ResolvedLinkEntity>
 )
 
+/** Answer to an AI-mode question. [picked] are 1-based positions in the list that was sent. */
+data class AskReply(val answer: String, val picked: List<Int>, val tokens: Long)
+
 object GeminiModels {
     const val FAST = "gemini-3.5-flash-lite"
     const val SMART = "gemini-3.8-flash"
@@ -128,6 +131,70 @@ STRICT RULES:
         "Connected. $model replied in ${seconds}s. $searchNote"
     }
 
+    /** Models that answered "400" to a thinking setting; we stop sending it to them. */
+    private val thinkingRefused = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private val askSystemPrompt = """
+You search a person's own list of saved items (apps, tools, songs, places, notes).
+Answer ONLY from the numbered list you are given, never from general knowledge.
+The question may be English or Hinglish: reply in the same style, in at most 3 short sentences.
+If nothing in the list fits, say so briefly and return an empty items list.
+Reply as JSON only: {"answer":"...","items":[numbers of the saves that fit, at most 5]}
+""".trimIndent()
+
+    /**
+     * One cheap question about the person's saved items. [records] are the few numbered lines the app
+     * already picked on the phone, so only a small prompt is sent: no Google Search, minimal thinking,
+     * and a short reply cap.
+     */
+    fun askVault(apiKey: String, model: String, question: String, records: List<String>): AskReply {
+        val prompt = buildString {
+            appendLine("Saves (number|title|category|tags|summary):")
+            records.forEach { appendLine(it) }
+            appendLine()
+            append("Question: ").append(question.trim())
+        }
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
+        val level = if (model == GeminiModels.FAST) "minimal" else "low"
+        val levels: List<String?> = if (model in thinkingRefused) listOf(null) else listOf(level, null)
+        var last: GeminiException? = null
+        for (thinking in levels) {
+            try {
+                val reply = callGemini(
+                    apiKey, model, parts, useGoogleSearch = false, purpose = "Ask",
+                    systemText = askSystemPrompt, maxOutputTokens = 700, thinkingLevel = thinking, isAsk = true
+                )
+                return parseAsk(reply.text, reply.tokens)
+            } catch (e: GeminiException) {
+                // A 400 on the thinking setting costs no tokens; retry once without it.
+                if (thinking != null && e.code == 400 && !e.badKey) {
+                    thinkingRefused.add(model)
+                    last = e
+                    continue
+                }
+                throw e
+            }
+        }
+        throw last ?: GeminiException(0, "Gemini could not be reached.")
+    }
+
+    private fun parseAsk(raw: String, tokens: Long): AskReply {
+        val cleaned = raw.removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val start = cleaned.indexOf('{')
+        val end = cleaned.lastIndexOf('}')
+        val obj = if (start >= 0 && end > start) runCatching { JSONObject(cleaned.substring(start, end + 1)) }.getOrNull() else null
+        if (obj == null) return AskReply(cleaned.take(600), emptyList(), tokens)
+        val picked = mutableListOf<Int>()
+        val arr = obj.optJSONArray("items")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val n = arr.optInt(i, -1)
+                if (n >= 1 && n !in picked) picked.add(n)
+            }
+        }
+        return AskReply(obj.optString("answer", "").trim().take(600), picked.take(5), tokens)
+    }
+
     fun enrichItem(item: VaultItemEntity, apiKey: String, model: String): EnrichedResult {
         // Native YouTube video understanding (public videos and Shorts)
         val isYoutube = item.sourcePlatform == "YOUTUBE" &&
@@ -193,7 +260,7 @@ STRICT RULES:
         throw lastError ?: GeminiException(0, "Gemini could not be reached.")
     }
 
-    private data class Reply(val text: String, val searched: Boolean)
+    private data class Reply(val text: String, val searched: Boolean, val tokens: Long = 0)
 
     private fun callGemini(
         apiKey: String,
@@ -201,18 +268,25 @@ STRICT RULES:
         parts: JSONArray,
         useGoogleSearch: Boolean,
         purpose: String,
-        withSystemPrompt: Boolean = true
+        withSystemPrompt: Boolean = true,
+        systemText: String? = null,
+        maxOutputTokens: Int? = null,
+        thinkingLevel: String? = null,
+        isAsk: Boolean = false
     ): Reply {
         val payload = JSONObject().apply {
             if (withSystemPrompt) {
-                put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
+                put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemText ?: systemPrompt))))
             }
             put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
             if (useGoogleSearch) {
                 put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
-            } else if (withSystemPrompt) {
-                put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
             }
+            val generation = JSONObject()
+            if (!useGoogleSearch && withSystemPrompt) generation.put("responseMimeType", "application/json")
+            if (maxOutputTokens != null) generation.put("maxOutputTokens", maxOutputTokens)
+            if (thinkingLevel != null) generation.put("thinkingConfig", JSONObject().put("thinkingLevel", thinkingLevel))
+            if (generation.length() > 0) put("generationConfig", generation)
         }
 
         val started = System.currentTimeMillis()
@@ -251,7 +325,7 @@ STRICT RULES:
             }
             // For limits the lead already says everything; the raw Google text is long and links-heavy.
             val message = if (code == 429) "$lead (HTTP 429)" else "$lead (HTTP $code: $detail)"
-            onUsage(UsageEvent(started, model, code, usedSearchTool = useGoogleSearch, quota = quota))
+            onUsage(UsageEvent(started, model, code, usedSearchTool = useGoogleSearch, quota = quota, isAsk = isAsk))
             log(code, message)
             throw GeminiException(code, message, badKey, quota)
         }
@@ -260,7 +334,7 @@ STRICT RULES:
         val promptTokens = usageMeta?.optLong("promptTokenCount", 0L) ?: 0L
         val totalTokens = usageMeta?.optLong("totalTokenCount", 0L) ?: 0L
         val outputTokens = maxOf(totalTokens - promptTokens, usageMeta?.optLong("candidatesTokenCount", 0L) ?: 0L)
-        onUsage(UsageEvent(started, model, code, promptTokens, outputTokens, usedSearchTool = useGoogleSearch))
+        onUsage(UsageEvent(started, model, code, promptTokens, outputTokens, usedSearchTool = useGoogleSearch, isAsk = isAsk))
 
         val candidate = root?.optJSONArray("candidates")?.optJSONObject(0)
         val outParts = candidate?.optJSONObject("content")?.optJSONArray("parts")
@@ -291,7 +365,7 @@ STRICT RULES:
                 else -> "replied, search off"
             }
         )
-        return Reply(text.toString().trim(), searched)
+        return Reply(text.toString().trim(), searched, promptTokens + outputTokens)
     }
 
     /** Reads Google's own description of the quota that was hit (metric, limit, retry delay). */

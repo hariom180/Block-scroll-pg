@@ -4,6 +4,7 @@ import android.app.Application
 import com.secondmind.app.data.local.AppDatabase
 import com.secondmind.app.data.local.AppPreferences
 import com.secondmind.app.data.remote.GeminiResearchClient
+import com.secondmind.app.data.search.AiSearchEngine
 import com.secondmind.app.data.repository.VaultRepository
 
 class AppContainer(app: Application) {
@@ -13,6 +14,11 @@ class AppContainer(app: Application) {
         onLog = preferences::addAiLog,
         onUsage = preferences::recordUsage,
         searchBlocked = preferences::isSearchBlocked
+    )
+    val aiSearch: AiSearchEngine = AiSearchEngine(
+        client = geminiClient,
+        settings = { preferences.settings.value },
+        asksToday = { preferences.usage.value.asksToday() }
     )
     val repository: VaultRepository = VaultRepository(app, database.vaultDao(), preferences)
 }

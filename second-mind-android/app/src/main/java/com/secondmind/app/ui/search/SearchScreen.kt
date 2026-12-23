@@ -25,6 +25,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import android.Manifest
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.rounded.Stop
+import com.secondmind.app.share.SpeechGuideHelper
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -221,44 +237,401 @@ fun SearchScreen(
         focusManager.clearFocus()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.canvas)
-            .statusBarsPadding()
-    ) {
-        // YouTube-style top bar: back arrow appears once you start searching.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AnimatedVisibility(
-                visible = showBack,
-                enter = fadeIn(tween(Motion.Short)) + expandHorizontally(tween(Motion.Medium, easing = Motion.Emphasized)),
-                exit = fadeOut(tween(Motion.Quick)) + shrinkHorizontally(tween(Motion.Short))
+    val density = LocalDensity.current
+    val imeBottom = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+    // The bar rests just above the dock, and rides on top of the keyboard when it is open.
+    val bottomInset = maxOf(imeBottom, DockClearance + navBarBottom())
+    var composerHeightPx by remember { mutableIntStateOf(0) }
+    val listBottom = if (composerHeightPx > 0) with(density) { composerHeightPx.toDp() } else 250.dp
+
+    // Voice typing: speech only fills the field. Nothing is sent until the send button is pressed.
+    var listening by remember { mutableStateOf(false) }
+    val voiceBase = remember { mutableStateOf("") }
+    val speech = remember {
+        SpeechGuideHelper(
+            context = context,
+            onPartialOrFinal = { spoken -> query = (voiceBase.value + " " + spoken).trim() },
+            onStateChanged = { listening = it },
+            onError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+        )
+    }
+    DisposableEffect(Unit) { onDispose { speech.stopListening() } }
+
+    fun startVoice() {
+        voiceBase.value = query.trim()
+        focusManager.clearFocus()
+        speech.startListening()
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoice()
+        else Toast.makeText(context, "Allow the microphone to type with your voice", Toast.LENGTH_SHORT).show()
+    }
+    fun onMicTap() {
+        if (listening) {
+            speech.stopListening()
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) startVoice() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    BackHandler(enabled = showBack) {
+        speech.stopListening()
+        goBack()
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(colors.canvas)) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+            // Large title. The back arrow appears once you start searching; the system back gesture does the same.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier.bounceClick(0.88f) { goBack() }.size(44.dp),
-                    contentAlignment = Alignment.Center
+                AnimatedVisibility(
+                    visible = showBack,
+                    enter = fadeIn(tween(Motion.Short)) + expandHorizontally(tween(Motion.Medium, easing = Motion.Emphasized)),
+                    exit = fadeOut(tween(Motion.Quick)) + shrinkHorizontally(tween(Motion.Short))
                 ) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = colors.text, modifier = Modifier.size(22.dp))
+                    Box(
+                        modifier = Modifier
+                            .bounceClick(0.88f) {
+                                speech.stopListening()
+                                goBack()
+                            }
+                            .size(44.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = colors.text, modifier = Modifier.size(22.dp))
+                    }
+                }
+                PopSwap(targetState = aiMode) { isAi ->
+                    Text(
+                        text = if (isAi) "AI Mode" else "Search",
+                        color = colors.text,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
                 }
             }
+
+
+            // Quick filters belong to normal search only.
+            AnimatedVisibility(
+                visible = pane == Pane.IDLE || pane == Pane.RESULTS,
+                enter = fadeIn(tween(Motion.Short)) + expandVertically(tween(Motion.Medium, easing = Motion.Emphasized)),
+                exit = fadeOut(tween(Motion.Quick)) + shrinkVertically(tween(Motion.Short))
+            ) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(quickFilters) { f ->
+                        val selected = activeFilter == f
+                        Row(
+                            modifier = Modifier
+                                .bounceClick(0.93f) { activeFilter = if (selected) null else f }
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(animatedColor(if (selected) colors.pop else colors.card))
+                                .border(1.dp, animatedColor(if (selected) colors.pop else colors.border), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val icon = when (f) {
+                                "Verified Links" -> Icons.Rounded.CheckCircle
+                                "Voice Guided" -> Icons.Rounded.Mic
+                                "Screenshots" -> Icons.Rounded.Image
+                                else -> null
+                            }
+                            if (icon != null) {
+                                Icon(icon, contentDescription = null, tint = animatedColor(if (selected) colors.onPop else colors.text2), modifier = Modifier.size(14.dp))
+                            }
+                            Text(f, color = animatedColor(if (selected) colors.onPop else colors.text), fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+
+            AnimatedContent(
+                targetState = pane,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    fadeIn(tween(Motion.Medium, delayMillis = 60)) togetherWith fadeOut(tween(Motion.Short))
+                },
+                label = "searchPane"
+            ) { current ->
+                when (current) {
+                    Pane.IDLE -> LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = listBottom),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        if (recentSearches.isNotEmpty()) {
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        "Recent searches",
+                                        color = colors.text2,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(bottom = 6.dp)
+                                    )
+                                    recentSearches.forEach { term ->
+                                        SuggestionRow(
+                                            suggestion = Suggestion(term, SuggestionKind.RECENT),
+                                            onClick = { submitSearch(term) },
+                                            onFill = { query = term },
+                                            onRemove = { onRemoveRecent(term) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (popularTags.isNotEmpty()) {
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Trending in your vault", color = colors.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        popularTags.forEachIndexed { idx, tag ->
+                                            val highlight = idx < 2
+                                            Text(
+                                                text = "#$tag",
+                                                color = if (highlight) colors.text else if (idx % 2 == 0) colors.aiText else colors.text2,
+                                                fontSize = if (highlight) 18.sp else 14.5.sp,
+                                                fontWeight = if (highlight) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                modifier = Modifier.bounceClick(0.92f) { submitSearch(tag) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Quick jump by category", color = colors.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                val cats = listOf(
+                                    VaultCategories.SFX, VaultCategories.SONG,
+                                    VaultCategories.TOOL, VaultCategories.PLACE,
+                                    VaultCategories.STUDY, VaultCategories.APP
+                                )
+                                cats.chunked(2).forEach { pair ->
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        pair.forEach { cat ->
+                                            val count = allItems.count { it.item.category == cat }
+                                            val accent = categoryColor(cat)
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .bounceClick(0.96f) { submitSearch(VaultCategories.shortLabel(cat)) }
+                                                    .clip(RoundedCornerShape(20.dp))
+                                                    .background(accent.copy(alpha = if (colors.isDark) 0.12f else 0.14f))
+                                                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                                                    .padding(14.dp),
+                                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                                            ) {
+                                                Icon(categoryIcon(cat), contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.Bottom
+                                                ) {
+                                                    Text(VaultCategories.shortLabel(cat), color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                                    Text("$count ${if (count == 1) "save" else "saves"}", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Pane.SUGGEST -> LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = listBottom),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        item {
+                            SuggestionRow(
+                                suggestion = Suggestion(query.trim(), SuggestionKind.TAG),
+                                onClick = { submitSearch(query) },
+                                onFill = null,
+                                onRemove = null
+                            )
+                        }
+                        items(suggestions, key = { it.kind.name + it.text }) { s ->
+                            SuggestionRow(
+                                suggestion = s,
+                                onClick = { submitSearch(s.text) },
+                                onFill = { query = s.text },
+                                onRemove = if (s.kind == SuggestionKind.RECENT) ({ onRemoveRecent(s.text) }) else null
+                            )
+                        }
+                    }
+
+                    Pane.RESULTS -> LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = listBottom),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        item {
+                            Text(
+                                if (filtered.isEmpty()) "No saves match" else "${filtered.size} matching ${if (filtered.size == 1) "save" else "saves"}",
+                                color = colors.text2,
+                                fontSize = 12.5.sp
+                            )
+                        }
+                        if (filtered.isEmpty() && resultQuery.isNotBlank()) {
+                            item {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(colors.ai.copy(alpha = 0.12f))
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        "Not finding it by words? Describe what you needed in AI mode and it will look through your saves for you.",
+                                        color = colors.text,
+                                        fontSize = 13.sp,
+                                        lineHeight = 19.sp
+                                    )
+                                    PillButton("Try AI mode", filled = true) { aiMode = true }
+                                }
+                            }
+                        }
+                        items(filtered, key = { it.item.id }) { wrapper ->
+                            SmartActionCard(
+                                wrapper = wrapper,
+                                modifier = Modifier.animateItem(),
+                                onCardClick = { onOpenDetail(wrapper.item.id) },
+                                onPrimaryClick = {
+                                    if (wrapper.links.size > 1) onOpenDetail(wrapper.item.id)
+                                    else com.secondmind.app.ui.components.openExternalUrl(
+                                        context, wrapper.item.primaryUrl.ifBlank { wrapper.item.sourceUrl }
+                                    )
+                                },
+                                onSourceClick = { com.secondmind.app.ui.components.openExternalUrl(context, wrapper.item.sourceUrl) },
+                                onTogglePin = { onTogglePin(wrapper.item.id, wrapper.item.isPinned) },
+                                onOpenSettings = onOpenSettings
+                            )
+                        }
+                    }
+
+                    Pane.AI -> AiPane(
+                        bottomPadding = listBottom,
+                        allItems = allItems,
+                        ai = ai,
+                        hasApiKey = hasApiKey,
+                        askLimit = askLimit,
+                        asksToday = asksToday,
+                        popularTags = popularTags,
+                        onPickExample = { query = it },
+                        onOpenDetail = onOpenDetail,
+                        onOpenSettings = onOpenSettings
+                    )
+                }
+            }
+        }
+
+        SearchComposer(
+            query = query,
+            onQueryChange = { query = it },
+            aiMode = aiMode,
+            onModeChange = { aiMode = it },
+            loading = ai is AiUi.Loading,
+            listening = listening,
+            onMic = { onMicTap() },
+            onSubmit = {
+                speech.stopListening()
+                if (aiMode) askAi() else submitSearch(query)
+            },
+            onClear = {
+                query = ""
+                submitted = null
+            },
+            onFocusChange = { isFocused ->
+                focused = isFocused
+                if (isFocused && listening) speech.stopListening()
+            },
+            bottomInset = bottomInset,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .onSizeChanged { composerHeightPx = it.height }
+        )
+    }
+}
+
+/** Vertical space the floating dock takes (without the system bar). */
+private val DockClearance = 96.dp
+
+/**
+ * The whole input lives at the bottom, in thumb reach: mode buttons, the text field, and one round button
+ * that is the microphone while the field is empty and becomes send once there is text.
+ */
+@Composable
+private fun SearchComposer(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    aiMode: Boolean,
+    onModeChange: (Boolean) -> Unit,
+    loading: Boolean,
+    listening: Boolean,
+    onMic: () -> Unit,
+    onSubmit: () -> Unit,
+    onClear: () -> Unit,
+    onFocusChange: (Boolean) -> Unit,
+    bottomInset: Dp,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalVaultColors.current
+    val pill = RoundedCornerShape(999.dp)
+    val hasText = query.isNotBlank()
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    0f to colors.canvas.copy(alpha = 0f),
+                    0.16f to colors.canvas.copy(alpha = 0.96f),
+                    1f to colors.canvas
+                )
+            )
+            .padding(top = 22.dp, bottom = bottomInset + 6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ModeTabs(aiMode = aiMode, onSelect = onModeChange)
+
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = if (showBack) 0.dp else 4.dp)
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(pill)
                     .background(colors.card)
                     .border(
                         1.5.dp,
-                        animatedColor(if (aiMode) colors.ai.copy(alpha = 0.9f) else colors.border),
-                        RoundedCornerShape(999.dp)
+                        animatedColor(
+                            when {
+                                listening -> colors.rec.copy(alpha = 0.9f)
+                                aiMode -> colors.ai.copy(alpha = 0.9f)
+                                else -> colors.border
+                            }
+                        ),
+                        pill
                     )
-                    .heightIn(min = 48.dp)
-                    .padding(start = 16.dp, end = 6.dp),
+                    .heightIn(min = 52.dp)
+                    .padding(start = 18.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -272,21 +645,22 @@ fun SearchScreen(
                 }
                 BasicTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = onQueryChange,
                     singleLine = true,
-                    textStyle = TextStyle(color = colors.text, fontSize = 15.sp),
+                    textStyle = TextStyle(color = colors.text, fontSize = 15.5.sp),
                     cursorBrush = SolidColor(colors.pop),
                     keyboardOptions = KeyboardOptions(imeAction = if (aiMode) ImeAction.Send else ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = { submitSearch(query) },
-                        onSend = { askAi() }
-                    ),
+                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }, onSend = { onSubmit() }),
                     decorationBox = { inner ->
                         if (query.isBlank()) {
                             Text(
-                                if (aiMode) "Ask about your saves…" else "Search tools, songs, #tags…",
-                                color = colors.text2,
-                                fontSize = 14.5.sp,
+                                when {
+                                    listening -> "Listening…"
+                                    aiMode -> "Ask about your saves…"
+                                    else -> "Search tools, songs, #tags…"
+                                },
+                                color = if (listening) colors.rec else colors.text2,
+                                fontSize = 15.sp,
                                 maxLines = 1
                             )
                         }
@@ -294,262 +668,113 @@ fun SearchScreen(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .onFocusChanged { focused = it.isFocused }
+                        .onFocusChanged { onFocusChange(it.isFocused) }
                 )
                 AnimatedVisibility(
-                    visible = query.isNotBlank(),
+                    visible = hasText,
                     enter = fadeIn(tween(Motion.Quick)) + scaleIn(tween(Motion.Short), initialScale = 0.5f),
                     exit = fadeOut(tween(Motion.Quick)) + scaleOut(tween(Motion.Quick), targetScale = 0.5f)
                 ) {
                     Box(
-                        modifier = Modifier.bounceClick(0.8f) { query = ""; submitted = null }.size(36.dp),
+                        modifier = Modifier.bounceClick(0.8f) { onClear() }.size(40.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = colors.text2, modifier = Modifier.size(18.dp))
-                    }
-                }
-                AnimatedVisibility(
-                    visible = aiMode,
-                    enter = fadeIn(tween(Motion.Short)) + scaleIn(spring(dampingRatio = 0.6f), initialScale = 0.4f),
-                    exit = fadeOut(tween(Motion.Quick)) + scaleOut(tween(Motion.Quick), targetScale = 0.4f)
-                ) {
-                    val ready = query.isNotBlank() && ai !is AiUi.Loading
-                    Box(
-                        modifier = Modifier
-                            .bounceClick(0.88f, enabled = ready) { askAi() }
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(animatedColor(if (ready) colors.ai else colors.elev)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Rounded.ArrowUpward,
-                            contentDescription = "Ask AI",
-                            tint = animatedColor(if (ready) Color.White else colors.text2),
-                            modifier = Modifier.size(19.dp)
-                        )
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = colors.text2, modifier = Modifier.size(19.dp))
                     }
                 }
             }
+
+            ComposerAction(
+                hasText = hasText,
+                aiMode = aiMode,
+                loading = loading,
+                listening = listening,
+                onMic = onMic,
+                onSend = onSubmit
+            )
         }
+    }
+}
 
-        ModeTabs(aiMode = aiMode, onSelect = { aiMode = it })
+@Composable
+private fun ComposerAction(
+    hasText: Boolean,
+    aiMode: Boolean,
+    loading: Boolean,
+    listening: Boolean,
+    onMic: () -> Unit,
+    onSend: () -> Unit
+) {
+    val colors = LocalVaultColors.current
+    val sending = hasText
+    val blocked = sending && loading
+    val container = animatedColor(
+        when {
+            blocked -> colors.elev
+            sending -> if (aiMode) colors.ai else colors.pop
+            listening -> colors.rec
+            else -> colors.card
+        }
+    )
+    val content = animatedColor(
+        when {
+            blocked -> colors.text2
+            sending -> if (aiMode) Color.White else colors.onPop
+            listening -> Color.White
+            else -> colors.text
+        }
+    )
+    val pulse = rememberInfiniteTransition(label = "micPulse")
+    val ringScale by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.55f,
+        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Restart),
+        label = "micRingScale"
+    )
+    val ringAlpha by pulse.animateFloat(
+        initialValue = 0.38f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Restart),
+        label = "micRingAlpha"
+    )
 
-        // Quick filters belong to normal search only.
-        AnimatedVisibility(
-            visible = pane == Pane.IDLE || pane == Pane.RESULTS,
-            enter = fadeIn(tween(Motion.Short)) + expandVertically(tween(Motion.Medium, easing = Motion.Emphasized)),
-            exit = fadeOut(tween(Motion.Quick)) + shrinkVertically(tween(Motion.Short))
+    Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+        if (listening && !sending) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .graphicsLayer {
+                        scaleX = ringScale
+                        scaleY = ringScale
+                        alpha = ringAlpha
+                    }
+                    .clip(CircleShape)
+                    .background(colors.rec)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .bounceClick(0.88f, enabled = !blocked) { if (sending) onSend() else onMic() }
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(container)
+                .border(1.dp, animatedColor(if (sending || listening) container else colors.border), CircleShape),
+            contentAlignment = Alignment.Center
         ) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(quickFilters) { f ->
-                    val selected = activeFilter == f
-                    Row(
-                        modifier = Modifier
-                            .bounceClick(0.93f) { activeFilter = if (selected) null else f }
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(animatedColor(if (selected) colors.pop else colors.card))
-                            .border(1.dp, animatedColor(if (selected) colors.pop else colors.border), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val icon = when (f) {
-                            "Verified Links" -> Icons.Rounded.CheckCircle
-                            "Voice Guided" -> Icons.Rounded.Mic
-                            "Screenshots" -> Icons.Rounded.Image
-                            else -> null
-                        }
-                        if (icon != null) {
-                            Icon(icon, contentDescription = null, tint = animatedColor(if (selected) colors.onPop else colors.text2), modifier = Modifier.size(14.dp))
-                        }
-                        Text(f, color = animatedColor(if (selected) colors.onPop else colors.text), fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        }
-
-        AnimatedContent(
-            targetState = pane,
-            modifier = Modifier.fillMaxSize(),
-            transitionSpec = {
-                fadeIn(tween(Motion.Medium, delayMillis = 60)) togetherWith fadeOut(tween(Motion.Short))
-            },
-            label = "searchPane"
-        ) { current ->
-            when (current) {
-                Pane.IDLE -> LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp + navBarBottom()),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    if (recentSearches.isNotEmpty()) {
-                        item {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    "Recent searches",
-                                    color = colors.text2,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(bottom = 6.dp)
-                                )
-                                recentSearches.forEach { term ->
-                                    SuggestionRow(
-                                        suggestion = Suggestion(term, SuggestionKind.RECENT),
-                                        onClick = { submitSearch(term) },
-                                        onFill = { query = term },
-                                        onRemove = { onRemoveRecent(term) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (popularTags.isNotEmpty()) {
-                        item {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Trending in your vault", color = colors.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    popularTags.forEachIndexed { idx, tag ->
-                                        val highlight = idx < 2
-                                        Text(
-                                            text = "#$tag",
-                                            color = if (highlight) colors.text else if (idx % 2 == 0) colors.aiText else colors.text2,
-                                            fontSize = if (highlight) 18.sp else 14.5.sp,
-                                            fontWeight = if (highlight) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                            modifier = Modifier.bounceClick(0.92f) { submitSearch(tag) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Quick jump by category", color = colors.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            val cats = listOf(
-                                VaultCategories.SFX, VaultCategories.SONG,
-                                VaultCategories.TOOL, VaultCategories.PLACE,
-                                VaultCategories.STUDY, VaultCategories.APP
-                            )
-                            cats.chunked(2).forEach { pair ->
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    pair.forEach { cat ->
-                                        val count = allItems.count { it.item.category == cat }
-                                        val accent = categoryColor(cat)
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .bounceClick(0.96f) { submitSearch(VaultCategories.shortLabel(cat)) }
-                                                .clip(RoundedCornerShape(20.dp))
-                                                .background(accent.copy(alpha = if (colors.isDark) 0.12f else 0.14f))
-                                                .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-                                                .padding(14.dp),
-                                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                                        ) {
-                                            Icon(categoryIcon(cat), contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.Bottom
-                                            ) {
-                                                Text(VaultCategories.shortLabel(cat), color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                                Text("$count ${if (count == 1) "save" else "saves"}", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Pane.SUGGEST -> LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp + navBarBottom()),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    item {
-                        SuggestionRow(
-                            suggestion = Suggestion(query.trim(), SuggestionKind.TAG),
-                            onClick = { submitSearch(query) },
-                            onFill = null,
-                            onRemove = null
-                        )
-                    }
-                    items(suggestions, key = { it.kind.name + it.text }) { s ->
-                        SuggestionRow(
-                            suggestion = s,
-                            onClick = { submitSearch(s.text) },
-                            onFill = { query = s.text },
-                            onRemove = if (s.kind == SuggestionKind.RECENT) ({ onRemoveRecent(s.text) }) else null
-                        )
-                    }
-                }
-
-                Pane.RESULTS -> LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp + navBarBottom()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    item {
-                        Text(
-                            if (filtered.isEmpty()) "No saves match" else "${filtered.size} matching ${if (filtered.size == 1) "save" else "saves"}",
-                            color = colors.text2,
-                            fontSize = 12.5.sp
-                        )
-                    }
-                    if (filtered.isEmpty() && resultQuery.isNotBlank()) {
-                        item {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(colors.ai.copy(alpha = 0.12f))
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    "Not finding it by words? Describe what you needed in AI mode and it will look through your saves for you.",
-                                    color = colors.text,
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp
-                                )
-                                PillButton("Try AI mode", filled = true) { aiMode = true }
-                            }
-                        }
-                    }
-                    items(filtered, key = { it.item.id }) { wrapper ->
-                        SmartActionCard(
-                            wrapper = wrapper,
-                            modifier = Modifier.animateItem(),
-                            onCardClick = { onOpenDetail(wrapper.item.id) },
-                            onPrimaryClick = {
-                                if (wrapper.links.size > 1) onOpenDetail(wrapper.item.id)
-                                else com.secondmind.app.ui.components.openExternalUrl(
-                                    context, wrapper.item.primaryUrl.ifBlank { wrapper.item.sourceUrl }
-                                )
-                            },
-                            onSourceClick = { com.secondmind.app.ui.components.openExternalUrl(context, wrapper.item.sourceUrl) },
-                            onTogglePin = { onTogglePin(wrapper.item.id, wrapper.item.isPinned) },
-                            onOpenSettings = onOpenSettings
-                        )
-                    }
-                }
-
-                Pane.AI -> AiPane(
-                    allItems = allItems,
-                    ai = ai,
-                    hasApiKey = hasApiKey,
-                    askLimit = askLimit,
-                    asksToday = asksToday,
-                    popularTags = popularTags,
-                    onPickExample = { query = it },
-                    onOpenDetail = onOpenDetail,
-                    onOpenSettings = onOpenSettings
+            PopSwap(targetState = if (sending) 2 else if (listening) 1 else 0) { state ->
+                Icon(
+                    imageVector = when (state) {
+                        2 -> Icons.Rounded.ArrowUpward
+                        1 -> Icons.Rounded.Stop
+                        else -> Icons.Rounded.Mic
+                    },
+                    contentDescription = when (state) {
+                        2 -> if (aiMode) "Ask AI" else "Search"
+                        1 -> "Stop listening"
+                        else -> "Speak"
+                    },
+                    tint = content,
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }
@@ -561,7 +786,7 @@ fun SearchScreen(
 private fun ModeTabs(aiMode: Boolean, onSelect: (Boolean) -> Unit) {
     val colors = LocalVaultColors.current
     Row(
-        modifier = Modifier.padding(horizontal = 16.dp),
+        modifier = Modifier.padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -696,6 +921,7 @@ private fun tokenLabel(tokens: Long): String =
 
 @Composable
 private fun AiPane(
+    bottomPadding: Dp,
     allItems: List<VaultItemWithLinks>,
     ai: AiUi,
     hasApiKey: Boolean,
@@ -716,11 +942,22 @@ private fun AiPane(
         }
     }
 
+    // Reversed: the newest content sits right above the input bar, where the thumb is.
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp + navBarBottom()),
+        reverseLayout = true,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        item(key = "budget") {
+            Text(
+                "AI questions today: $asksToday of $askLimit. Normal search never uses tokens.",
+                color = colors.text2,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp
+            )
+        }
+
         item(key = "state") {
             AnimatedContent(
                 targetState = ai,
@@ -846,14 +1083,6 @@ private fun AiPane(
             }
         }
 
-        item(key = "budget") {
-            Text(
-                "AI questions today: $asksToday of $askLimit. Normal search never uses tokens.",
-                color = colors.text2,
-                fontSize = 11.5.sp,
-                lineHeight = 16.sp
-            )
-        }
     }
 }
 

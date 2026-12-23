@@ -35,6 +35,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
@@ -109,6 +110,7 @@ import com.secondmind.app.data.search.AiSearchException
 import com.secondmind.app.data.search.Suggestion
 import com.secondmind.app.data.search.SuggestionKind
 import com.secondmind.app.data.search.VaultRetriever
+import com.secondmind.app.ui.components.BottomBarHeight
 import com.secondmind.app.ui.components.Motion
 import com.secondmind.app.ui.components.PopSwap
 import com.secondmind.app.ui.components.SmartActionCard
@@ -122,6 +124,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private enum class Pane { IDLE, SUGGEST, RESULTS, AI }
+
+/** A search or question that arrived from outside the app (launcher shortcut, assistant, another app). */
+data class SearchRequest(val id: Long, val text: String, val ai: Boolean)
 
 private sealed interface AiUi {
     data object Idle : AiUi
@@ -142,7 +147,9 @@ fun SearchScreen(
     hasApiKey: Boolean,
     askLimit: Int,
     asksToday: Int,
-    onAskAi: suspend (String) -> Result<AiAnswer>
+    onAskAi: suspend (String) -> Result<AiAnswer>,
+    request: SearchRequest? = null,
+    onRequestConsumed: () -> Unit = {}
 ) {
     val colors = LocalVaultColors.current
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -237,10 +244,20 @@ fun SearchScreen(
         focusManager.clearFocus()
     }
 
+    LaunchedEffect(request?.id) {
+        val r = request ?: return@LaunchedEffect
+        aiMode = r.ai
+        query = r.text.trim()
+        if (r.text.isNotBlank()) {
+            if (r.ai) askAi() else submitSearch(r.text)
+        }
+        onRequestConsumed()
+    }
+
     val density = LocalDensity.current
     val imeBottom = with(density) { WindowInsets.ime.getBottom(density).toDp() }
     // The bar rests just above the dock, and rides on top of the keyboard when it is open.
-    val bottomInset = maxOf(imeBottom, DockClearance + navBarBottom())
+    val bottomInset = maxOf(imeBottom, BottomBarHeight + navBarBottom())
     var composerHeightPx by remember { mutableIntStateOf(0) }
     val listBottom = if (composerHeightPx > 0) with(density) { composerHeightPx.toDp() } else 250.dp
 
@@ -464,6 +481,12 @@ fun SearchScreen(
                                 onRemove = null
                             )
                         }
+                        item {
+                            AskAiRow(query = query.trim(), onClick = {
+                                aiMode = true
+                                askAi()
+                            })
+                        }
                         items(suggestions, key = { it.kind.name + it.text }) { s ->
                             SuggestionRow(
                                 suggestion = s,
@@ -568,12 +591,9 @@ fun SearchScreen(
     }
 }
 
-/** Vertical space the floating dock takes (without the system bar). */
-private val DockClearance = 96.dp
-
 /**
- * The whole input lives at the bottom, in thumb reach: mode buttons, the text field, and one round button
- * that is the microphone while the field is empty and becomes send once there is text.
+ * One bar at the bottom, in thumb reach. Inside it: the field, a small "AI" switch, and a round button that is the
+ * microphone while the field is empty and becomes send once there is text.
  */
 @Composable
 private fun SearchComposer(
@@ -594,105 +614,123 @@ private fun SearchComposer(
     val pill = RoundedCornerShape(999.dp)
     val hasText = query.isNotBlank()
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
                     0f to colors.canvas.copy(alpha = 0f),
-                    0.16f to colors.canvas.copy(alpha = 0.96f),
+                    0.25f to colors.canvas.copy(alpha = 0.96f),
                     1f to colors.canvas
                 )
             )
-            .padding(top = 22.dp, bottom = bottomInset + 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = bottomInset + 10.dp)
     ) {
-        ModeTabs(aiMode = aiMode, onSelect = onModeChange)
-
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clip(pill)
+                .background(colors.card)
+                .border(
+                    1.5.dp,
+                    animatedColor(
+                        when {
+                            listening -> colors.rec.copy(alpha = 0.9f)
+                            aiMode -> colors.ai.copy(alpha = 0.9f)
+                            else -> colors.border
+                        }
+                    ),
+                    pill
+                )
+                .padding(start = 18.dp, end = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
+            // The search icon only makes sense in normal search; in AI mode the field gets the room.
+            AnimatedVisibility(
+                visible = !aiMode,
+                enter = fadeIn(tween(Motion.Short)) + expandHorizontally(tween(Motion.Medium, easing = Motion.Emphasized)),
+                exit = fadeOut(tween(Motion.Quick)) + shrinkHorizontally(tween(Motion.Short))
+            ) {
+                Icon(
+                    Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = colors.text2,
+                    modifier = Modifier.padding(end = 10.dp).size(20.dp)
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(color = colors.text, fontSize = 15.5.sp),
+                cursorBrush = SolidColor(colors.pop),
+                keyboardOptions = KeyboardOptions(imeAction = if (aiMode) ImeAction.Send else ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSubmit() }, onSend = { onSubmit() }),
+                decorationBox = { inner ->
+                    if (query.isBlank()) {
+                        Text(
+                            when {
+                                listening -> "Listening…"
+                                aiMode -> "Ask about your saves"
+                                else -> "Search your vault"
+                            },
+                            color = if (listening) colors.rec else colors.text2,
+                            fontSize = 15.sp,
+                            maxLines = 1
+                        )
+                    }
+                    inner()
+                },
                 modifier = Modifier
                     .weight(1f)
-                    .clip(pill)
-                    .background(colors.card)
-                    .border(
-                        1.5.dp,
-                        animatedColor(
-                            when {
-                                listening -> colors.rec.copy(alpha = 0.9f)
-                                aiMode -> colors.ai.copy(alpha = 0.9f)
-                                else -> colors.border
-                            }
-                        ),
-                        pill
-                    )
-                    .heightIn(min = 52.dp)
-                    .padding(start = 18.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .onFocusChanged { onFocusChange(it.isFocused) }
+            )
+            AnimatedVisibility(
+                visible = hasText,
+                enter = fadeIn(tween(Motion.Quick)) + scaleIn(tween(Motion.Short), initialScale = 0.5f),
+                exit = fadeOut(tween(Motion.Quick)) + scaleOut(tween(Motion.Quick), targetScale = 0.5f)
             ) {
-                PopSwap(targetState = aiMode) { isAi ->
-                    Icon(
-                        if (isAi) Icons.Rounded.AutoAwesome else Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = colors.aiText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = TextStyle(color = colors.text, fontSize = 15.5.sp),
-                    cursorBrush = SolidColor(colors.pop),
-                    keyboardOptions = KeyboardOptions(imeAction = if (aiMode) ImeAction.Send else ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }, onSend = { onSubmit() }),
-                    decorationBox = { inner ->
-                        if (query.isBlank()) {
-                            Text(
-                                when {
-                                    listening -> "Listening…"
-                                    aiMode -> "Ask about your saves…"
-                                    else -> "Search tools, songs, #tags…"
-                                },
-                                color = if (listening) colors.rec else colors.text2,
-                                fontSize = 15.sp,
-                                maxLines = 1
-                            )
-                        }
-                        inner()
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { onFocusChange(it.isFocused) }
-                )
-                AnimatedVisibility(
-                    visible = hasText,
-                    enter = fadeIn(tween(Motion.Quick)) + scaleIn(tween(Motion.Short), initialScale = 0.5f),
-                    exit = fadeOut(tween(Motion.Quick)) + scaleOut(tween(Motion.Quick), targetScale = 0.5f)
+                Box(
+                    modifier = Modifier.bounceClick(0.8f) { onClear() }.size(36.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier.bounceClick(0.8f) { onClear() }.size(40.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = colors.text2, modifier = Modifier.size(19.dp))
-                    }
+                    Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = colors.text2, modifier = Modifier.size(18.dp))
                 }
             }
-
-            ComposerAction(
-                hasText = hasText,
-                aiMode = aiMode,
-                loading = loading,
-                listening = listening,
-                onMic = onMic,
-                onSend = onSubmit
-            )
+            AiSwitch(active = aiMode, onClick = { onModeChange(!aiMode) })
+            Box(modifier = Modifier.padding(start = 6.dp)) {
+                ComposerAction(
+                    hasText = hasText,
+                    aiMode = aiMode,
+                    loading = loading,
+                    listening = listening,
+                    onMic = onMic,
+                    onSend = onSubmit
+                )
+            }
         }
+    }
+}
+
+/** The small "AI" switch inside the bar: outlined tint when off, solid when AI mode is on. */
+@Composable
+private fun AiSwitch(active: Boolean, onClick: () -> Unit) {
+    val colors = LocalVaultColors.current
+    val background = animatedColor(if (active) colors.ai else colors.ai.copy(alpha = 0.12f))
+    val content = animatedColor(if (active) Color.White else colors.aiText)
+    Row(
+        modifier = Modifier
+            .bounceClick(0.92f) { onClick() }
+            .height(36.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(background)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(Icons.Rounded.AutoAwesome, contentDescription = "AI mode", tint = content, modifier = Modifier.size(16.dp))
+        Text("AI", color = content, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -713,7 +751,7 @@ private fun ComposerAction(
             blocked -> colors.elev
             sending -> if (aiMode) colors.ai else colors.pop
             listening -> colors.rec
-            else -> colors.card
+            else -> colors.elev
         }
     )
     val content = animatedColor(
@@ -727,22 +765,22 @@ private fun ComposerAction(
     val pulse = rememberInfiniteTransition(label = "micPulse")
     val ringScale by pulse.animateFloat(
         initialValue = 1f,
-        targetValue = 1.55f,
+        targetValue = 1.3f,
         animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Restart),
         label = "micRingScale"
     )
     val ringAlpha by pulse.animateFloat(
-        initialValue = 0.38f,
+        initialValue = 0.4f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Restart),
         label = "micRingAlpha"
     )
 
-    Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
         if (listening && !sending) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(42.dp)
                     .graphicsLayer {
                         scaleX = ringScale
                         scaleY = ringScale
@@ -755,10 +793,9 @@ private fun ComposerAction(
         Box(
             modifier = Modifier
                 .bounceClick(0.88f, enabled = !blocked) { if (sending) onSend() else onMic() }
-                .size(52.dp)
+                .size(42.dp)
                 .clip(CircleShape)
-                .background(container)
-                .border(1.dp, animatedColor(if (sending || listening) container else colors.border), CircleShape),
+                .background(container),
             contentAlignment = Alignment.Center
         ) {
             PopSwap(targetState = if (sending) 2 else if (listening) 1 else 0) { state ->
@@ -774,72 +811,58 @@ private fun ComposerAction(
                         else -> "Speak"
                     },
                     tint = content,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
     }
 }
 
-/** Two separate buttons, like the chips under Google's search bar: the chosen one is filled, the other is outlined. */
+/** "Ask AI" line shown under the search suggestions while typing. */
 @Composable
-private fun ModeTabs(aiMode: Boolean, onSelect: (Boolean) -> Unit) {
+private fun AskAiRow(query: String, onClick: () -> Unit) {
     val colors = LocalVaultColors.current
     Row(
-        modifier = Modifier.padding(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier
+            .fillMaxWidth()
+            .bounceClick(0.98f) { onClick() }
+            .heightIn(min = 52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        ModeChip(
-            label = "Search",
-            icon = Icons.Rounded.Search,
-            selected = !aiMode,
-            fill = SolidColor(colors.pop),
-            edge = SolidColor(colors.border),
-            selectedContent = colors.onPop
-        ) { onSelect(false) }
-        ModeChip(
-            label = "AI Mode",
-            icon = Icons.Rounded.AutoAwesome,
-            selected = aiMode,
-            fill = SolidColor(colors.ai),
-            edge = Brush.horizontalGradient(listOf(colors.ai, colors.aiText)),
-            selectedContent = Color.White
-        ) { onSelect(true) }
+        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.aiText, modifier = Modifier.size(22.dp))
+        Text(
+            "Ask AI: “$query”",
+            color = colors.aiText,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
+/** A suggested question in AI mode. Tapping only fills the field; nothing is sent. */
 @Composable
-private fun ModeChip(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    selected: Boolean,
-    fill: Brush,
-    edge: Brush,
-    selectedContent: Color,
-    onClick: () -> Unit
-) {
+private fun PromptRow(text: String, onClick: () -> Unit) {
     val colors = LocalVaultColors.current
-    val shape = RoundedCornerShape(999.dp)
-    val fillAlpha by animateFloatAsState(
-        targetValue = if (selected) 1f else 0f,
-        animationSpec = tween(Motion.Short),
-        label = "modeChipFill"
-    )
-    val content = animatedColor(if (selected) selectedContent else colors.text)
     Row(
         modifier = Modifier
-            .bounceClick(0.95f) { onClick() }
-            .clip(shape)
-            .background(colors.card)
-            .background(brush = fill, shape = shape, alpha = fillAlpha)
-            .border(1.dp, edge, shape)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .fillMaxWidth()
+            .bounceClick(0.98f) { onClick() }
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(17.dp))
-        Text(text = label, color = content, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.aiText, modifier = Modifier.size(18.dp))
+        Text(text, color = colors.text, fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
+        Icon(
+            Icons.Rounded.ArrowUpward,
+            contentDescription = "Use this question",
+            tint = colors.text2,
+            modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = -45f }
+        )
     }
 }
 
@@ -1010,20 +1033,8 @@ private fun AiPane(
                             }
                         }
                         Text("Try asking", color = colors.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            examples.forEach { example ->
-                                Text(
-                                    text = example,
-                                    color = colors.text,
-                                    fontSize = 12.5.sp,
-                                    modifier = Modifier
-                                        .bounceClick(0.95f) { onPickExample(example) }
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(colors.card)
-                                        .border(1.dp, colors.border, RoundedCornerShape(16.dp))
-                                        .padding(horizontal = 12.dp, vertical = 9.dp)
-                                )
-                            }
+                        Column {
+                            examples.forEach { example -> PromptRow(example) { onPickExample(example) } }
                         }
                     }
 

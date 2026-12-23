@@ -560,8 +560,15 @@ fun GridVaultCard(
     }
 }
 
+/** Height of the bottom navigation bar, not counting the system navigation inset. */
+val BottomBarHeight = 64.dp
+
+/**
+ * Plain full-width bottom navigation: three tabs, the current one marked by a soft pill behind its icon.
+ * The "+" button for a new save floats above it on the Vault tab only.
+ */
 @Composable
-fun FloatingGlassDock(
+fun BottomNavBar(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
     showFab: Boolean,
@@ -569,82 +576,19 @@ fun FloatingGlassDock(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalVaultColors.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(999.dp))
-                .background(colors.glass)
-                .border(1.dp, colors.border, RoundedCornerShape(999.dp))
-                .padding(6.dp)
-        ) {
-            val tabWidth = maxWidth / 3
-            val tabWidthPx = with(LocalDensity.current) { tabWidth.toPx() }
-            // The lime pill glides to the selected tab instead of jumping.
-            val indicator by animateFloatAsState(
-                targetValue = selectedTab.toFloat(),
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
-                label = "dockIndicator"
-            )
-            Box(modifier = Modifier.matchParentSize()) {
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset((indicator * tabWidthPx).roundToInt(), 0) }
-                        .width(tabWidth)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(colors.pop)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DockTabItem(
-                    label = "Vault",
-                    icon = Icons.Rounded.Inventory2,
-                    selected = selectedTab == 0,
-                    onClick = { onSelectTab(0) },
-                    modifier = Modifier.weight(1f)
-                )
-                DockTabItem(
-                    label = "Search",
-                    icon = Icons.Rounded.Search,
-                    selected = selectedTab == 1,
-                    onClick = { onSelectTab(1) },
-                    modifier = Modifier.weight(1f)
-                )
-                DockTabItem(
-                    label = "Settings",
-                    icon = Icons.Rounded.Tune,
-                    selected = selectedTab == 2,
-                    onClick = { onSelectTab(2) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
+    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         AnimatedVisibility(
             visible = showFab,
             enter = fadeIn(tween(Motion.Short)) +
-                scaleIn(spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.4f) +
-                expandHorizontally(tween(Motion.Medium, easing = Motion.Emphasized), expandFrom = Alignment.Start),
-            exit = fadeOut(tween(Motion.Quick)) +
-                scaleOut(tween(Motion.Short), targetScale = 0.4f) +
-                shrinkHorizontally(tween(Motion.Medium, easing = Motion.Emphasized), shrinkTowards = Alignment.Start)
+                scaleIn(spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.4f),
+            exit = fadeOut(tween(Motion.Quick)) + scaleOut(tween(Motion.Short), targetScale = 0.4f)
         ) {
-            Box(modifier = Modifier.padding(start = 12.dp)) {
+            Box(modifier = Modifier.padding(end = 16.dp, bottom = 16.dp)) {
                 Box(
                     modifier = Modifier
-                        .bounceClick(0.88f) { onFabClick() }
-                        .size(58.dp)
-                        .clip(CircleShape)
+                        .bounceClick(0.9f) { onFabClick() }
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(18.dp))
                         .background(colors.pop),
                     contentAlignment = Alignment.Center
                 ) {
@@ -657,11 +601,25 @@ fun FloatingGlassDock(
                 }
             }
         }
+        Column(modifier = Modifier.fillMaxWidth().background(colors.canvas)) {
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.border))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .height(BottomBarHeight),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NavBarItem("Vault", Icons.Rounded.Inventory2, selectedTab == 0, { onSelectTab(0) }, Modifier.weight(1f))
+                NavBarItem("Search", Icons.Rounded.Search, selectedTab == 1, { onSelectTab(1) }, Modifier.weight(1f))
+                NavBarItem("Settings", Icons.Rounded.Tune, selectedTab == 2, { onSelectTab(2) }, Modifier.weight(1f))
+            }
+        }
     }
 }
 
 @Composable
-private fun DockTabItem(
+private fun NavBarItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
@@ -669,36 +627,38 @@ private fun DockTabItem(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalVaultColors.current
-    val tint = animatedColor(if (selected) colors.onPop else colors.text2)
-    // The selected icon gives a small springy "pop".
-    val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.14f else 1f,
-        animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow),
-        label = "dockIconScale"
+    val tint = animatedColor(if (selected) colors.text else colors.text2)
+    val indicator by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = tween(Motion.Medium, easing = Motion.Emphasized),
+        label = "navIndicator"
     )
     Column(
         modifier = modifier
-            .bounceClick(0.92f) { onClick() }
-            .padding(vertical = 8.dp),
+            .bounceClick(0.94f) { onClick() }
+            .fillMaxHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier
-                .size(19.dp)
-                .graphicsLayer {
-                    scaleX = iconScale
-                    scaleY = iconScale
-                }
-        )
+        Box(modifier = Modifier.width(60.dp).height(30.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        alpha = indicator
+                        scaleX = 0.5f + 0.5f * indicator
+                    }
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(colors.pop.copy(alpha = 0.16f))
+            )
+            Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+        }
         Text(
             text = label,
             color = tint,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
+            fontSize = 11.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            modifier = Modifier.padding(top = 3.dp)
         )
     }
 }

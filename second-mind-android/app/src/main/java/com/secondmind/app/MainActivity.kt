@@ -43,18 +43,40 @@ import androidx.compose.ui.graphics.Color
 import com.secondmind.app.data.local.LayoutPreference
 import com.secondmind.app.data.local.ThemePreference
 import com.secondmind.app.share.CompoundCaptureSheet
-import com.secondmind.app.ui.components.FloatingGlassDock
+import com.secondmind.app.ui.components.BottomNavBar
 import com.secondmind.app.ui.detail.CardDetailScreen
 import com.secondmind.app.ui.search.SearchScreen
 import com.secondmind.app.ui.settings.SettingsScreen
 import com.secondmind.app.ui.theme.SecondMindTheme
+import com.secondmind.app.ui.search.SearchRequest
+import android.content.Intent
 import com.secondmind.app.ui.vault.VaultScreen
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    /** A command from outside the app (launcher shortcut, assistant, another app) waiting to be shown. */
+    private val pendingLink = mutableStateOf<DeepLink?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readDeepLink(intent)
+    }
+
+    /** snag://ask?q=…  snag://search?q=…  snag://save */
+    private fun readDeepLink(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "snag") return
+        val action = uri.host.orEmpty()
+        if (action != "ask" && action != "search" && action != "save") return
+        val text = (uri.getQueryParameter("q") ?: uri.getQueryParameter("text")).orEmpty()
+        pendingLink.value = DeepLink(System.nanoTime(), action, text.take(500))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) readDeepLink(intent)
 
         val app = application as SecondMindApp
         val repo = app.container.repository
@@ -69,6 +91,19 @@ class MainActivity : ComponentActivity() {
             var selectedTab by remember { mutableIntStateOf(0) }
             var openedCardId by remember { mutableStateOf<String?>(null) }
             var showQuickAddSheet by remember { mutableStateOf(false) }
+            var searchRequest by remember { mutableStateOf<SearchRequest?>(null) }
+            val link by pendingLink
+            LaunchedEffect(link) {
+                val l = link ?: return@LaunchedEffect
+                openedCardId = null
+                if (l.action == "save") {
+                    showQuickAddSheet = true
+                } else {
+                    selectedTab = 1
+                    searchRequest = SearchRequest(l.id, l.text, l.action == "ask")
+                }
+                pendingLink.value = null
+            }
 
             val aiLog by prefs.aiLog.collectAsState()
             val usage by prefs.usage.collectAsState()
@@ -209,7 +244,9 @@ class MainActivity : ComponentActivity() {
                                         hasApiKey = settings.geminiApiKey.isNotBlank(),
                                         askLimit = settings.aiAskLimit,
                                         asksToday = usage.asksToday(),
-                                        onAskAi = { question -> app.container.aiSearch.ask(question, items) }
+                                        onAskAi = { question -> app.container.aiSearch.ask(question, items) },
+                                        request = searchRequest,
+                                        onRequestConsumed = { searchRequest = null }
                                     )
                                     else -> SettingsScreen(
                                         settings = settings,
@@ -242,7 +279,7 @@ class MainActivity : ComponentActivity() {
                         exit = slideOutVertically(tween(Motion.Medium, easing = Motion.EmphasizedAccelerate)) { it } +
                             fadeOut(tween(Motion.Quick))
                     ) {
-                        FloatingGlassDock(
+                        BottomNavBar(
                             selectedTab = selectedTab,
                             onSelectTab = { selectedTab = it },
                             showFab = selectedTab == 0,
@@ -304,6 +341,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+/** An outside command: [action] is ask, search or save. */
+private data class DeepLink(val id: Long, val action: String, val text: String)
 
 /** Where the user is: a tab, or a card opened on top of a tab. */
 private data class Dest(val tab: Int, val detailId: String?) {

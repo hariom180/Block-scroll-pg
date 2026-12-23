@@ -452,7 +452,7 @@ fun SettingsScreen(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Snag · v1.0.4 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.5 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
             }
         }
     }

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="ask_ai"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_ask_short"
+        android:shortcutLongLabel="@string/shortcut_ask_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="snag://ask"
+            android:targetClass="com.secondmind.app.MainActivity"
+            android:targetPackage="com.secondmind.app" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="search_vault"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_search_short"
+        android:shortcutLongLabel="@string/shortcut_search_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="snag://search"
+            android:targetClass="com.secondmind.app.MainActivity"
+            android:targetPackage="com.secondmind.app" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="save_new"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_save_short"
+        android:shortcutLongLabel="@string/shortcut_save_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="snag://save"
+            android:targetClass="com.secondmind.app.MainActivity"
+            android:targetPackage="com.secondmind.app" />
+    </shortcut>
+</shortcuts>

@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">Snag</string>
+    <string name="shortcut_ask_short">Ask AI</string>
+    <string name="shortcut_ask_long">Ask Snag about your saves</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search your vault</string>
+    <string name="shortcut_save_short">Save</string>
+    <string name="shortcut_save_long">Save something new</string>
 </resources>

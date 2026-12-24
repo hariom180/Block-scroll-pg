@@ -1,6 +1,8 @@
 package com.secondmind.app.ui.components
 
 import android.content.Context
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.Layout
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
@@ -215,7 +217,6 @@ fun SmartActionCard(
 ) {
     val colors = LocalVaultColors.current
     val item = wrapper.item
-    val extraLinksCount = (wrapper.links.size - 1).coerceAtLeast(0)
 
     if (item.status == ItemStatus.RESEARCHING || item.status == ItemStatus.PENDING) {
         ResearchingShimmerCard(platform = item.sourcePlatform, modifier = modifier.bounceClick(0.98f) { onCardClick() })
@@ -343,29 +344,24 @@ fun SmartActionCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                item.tagList().take(3).forEach { tag ->
+            // Tags stay on one line; a tag that does not fit whole is left out instead of being squeezed.
+            SingleLineChips(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                item.tagList().take(5).forEach { tag ->
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(colors.elev)
                             .padding(horizontal = 9.dp, vertical = 4.dp)
                     ) {
-                        Text("#$tag", color = colors.text2, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
-                if (extraLinksCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(colors.ai.copy(alpha = 0.18f))
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        Text("+$extraLinksCount more", color = colors.aiText, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "#$tag",
+                            color = colors.text2,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -555,6 +551,36 @@ fun GridVaultCard(
                 ) {
                     Icon(Icons.Rounded.NorthEast, contentDescription = "Open", tint = colors.onPop, modifier = Modifier.size(17.dp))
                 }
+            }
+        }
+    }
+}
+
+/** Lays chips out in one row and drops the ones that do not fit whole. The first chip is always kept (and shortened if needed). */
+@Composable
+private fun SingleLineChips(
+    modifier: Modifier = Modifier,
+    spacing: Dp = 6.dp,
+    content: @Composable () -> Unit
+) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val gap = spacing.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placed = ArrayList<Placeable>()
+        var used = 0
+        for (m in measurables) {
+            val p = m.measure(loose)
+            val need = p.width + if (placed.isEmpty()) 0 else gap
+            if (placed.isNotEmpty() && used + need > constraints.maxWidth) break
+            used += need
+            placed.add(p)
+        }
+        val height = placed.maxOfOrNull { it.height } ?: 0
+        layout(used.coerceAtMost(constraints.maxWidth), height) {
+            var x = 0
+            placed.forEach { p ->
+                p.placeRelative(x, (height - p.height) / 2)
+                x += p.width + gap
             }
         }
     }

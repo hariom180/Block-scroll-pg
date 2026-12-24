@@ -78,10 +78,8 @@ class ShareReceiverActivity : ComponentActivity() {
                     }
                     AnimatedVisibility(
                         visibleState = sheetState,
-                        enter = slideInVertically(tween(Motion.Long, easing = Motion.Emphasized)) { it } +
-                            fadeIn(tween(Motion.Short)),
-                        exit = slideOutVertically(tween(Motion.Medium, easing = Motion.EmphasizedAccelerate)) { it } +
-                            fadeOut(tween(Motion.Medium))
+                        enter = slideInVertically(tween(Motion.Long, easing = Motion.Emphasized)) { it },
+                        exit = slideOutVertically(tween(Motion.Medium, easing = Motion.EmphasizedAccelerate)) { it }
                     ) {
                         Box(
                             modifier = Modifier.clickable(

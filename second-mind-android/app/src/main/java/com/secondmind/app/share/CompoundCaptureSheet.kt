@@ -10,6 +10,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
+import kotlin.math.sin
+import kotlin.math.abs
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -173,73 +176,63 @@ fun CompoundCaptureSheet(
                 .background(colors.text2.copy(alpha = 0.4f))
         )
 
-        // Top Header: Platform Pill + URL Pill + Close
+        // Header: what this is, and a close button
+        val platformLabel = when (platform) {
+            "YOUTUBE" -> "From YouTube"
+            "INSTAGRAM" -> "From Instagram"
+            "SCREENSHOT" -> "Screenshot"
+            "META_AI" -> "Meta AI summary"
+            else -> "Add a link, some text or a screenshot"
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            val platformLabel = when (platform) {
-                "YOUTUBE" -> "YouTube Short"
-                "INSTAGRAM" -> "Instagram Reel"
-                "SCREENSHOT" -> "Screenshot"
-                "META_AI" -> "Meta AI Summary"
-                else -> "Quick Save"
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Save to Snag", color = colors.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text(platformLabel, color = colors.text2, fontSize = 12.5.sp)
             }
-            val badgeTint = when (platform) {
-                "YOUTUBE", "INSTAGRAM" -> Color(0xFFFF5C8A)
-                else -> colors.ai
-            }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(badgeTint.copy(alpha = 0.18f))
-                    .border(1.dp, badgeTint.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Text(platformLabel, color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
-
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(colors.elev)
-                    .border(1.dp, colors.border, RoundedCornerShape(999.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(Icons.Rounded.Link, contentDescription = null, tint = colors.text2, modifier = Modifier.size(14.dp))
-                BasicTextField(
-                    value = sourceUrl,
-                    onValueChange = {
-                        countdownPaused = true
-                        sourceUrl = it
-                    },
-                    singleLine = true,
-                    textStyle = TextStyle(color = colors.text, fontSize = 12.5.sp),
-                    cursorBrush = SolidColor(colors.pop),
-                    decorationBox = { inner ->
-                        if (sourceUrl.isBlank()) {
-                            Text("Paste Reel / Short / website URL...", color = colors.text2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        inner()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
             Box(
                 modifier = Modifier
                     .bounceClick(0.88f) { onDismiss() }
-                    .size(34.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
                     .background(colors.elev),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text, modifier = Modifier.size(18.dp))
             }
+        }
+
+        // The link gets its own full-width line, so the whole address can be seen
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.elev)
+                .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(Icons.Rounded.Link, contentDescription = null, tint = colors.text2, modifier = Modifier.size(18.dp))
+            BasicTextField(
+                value = sourceUrl,
+                onValueChange = {
+                    countdownPaused = true
+                    sourceUrl = it
+                },
+                singleLine = true,
+                textStyle = TextStyle(color = colors.text, fontSize = 14.sp),
+                cursorBrush = SolidColor(colors.pop),
+                decorationBox = { inner ->
+                    if (sourceUrl.isBlank()) {
+                        Text("Paste a link", color = colors.text2, fontSize = 14.sp, maxLines = 1)
+                    }
+                    inner()
+                },
+                modifier = Modifier.weight(1f)
+            )
         }
 
         // Dynamic Attachment 1: Screenshot Pill
@@ -299,48 +292,45 @@ fun CompoundCaptureSheet(
             }
         }
 
-        // Dynamic Attachment 3: Voice Guidance Box (Guides Gemini)
+        // Dynamic Attachment 3: voice note that tells Gemini what to look for
         if (showVoiceBox || userGuidance.isNotBlank() || isRecording) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
                     .background(colors.card)
-                    .border(1.dp, colors.ai.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .border(1.dp, animatedColor(if (isRecording) colors.rec.copy(alpha = 0.7f) else colors.border), RoundedCornerShape(20.dp))
+                    .padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Rounded.Mic, contentDescription = null, tint = if (isRecording) colors.rec else colors.text2, modifier = Modifier.size(16.dp))
-                        Text("Voice Guidance", color = colors.text2, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(colors.ai)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-                            Text("Guides Gemini", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Icon(
-                            Icons.Rounded.Close,
-                            contentDescription = "Close Voice",
-                            tint = colors.text2,
-                            modifier = Modifier.size(17.dp).clickable {
+                    Icon(
+                        Icons.Rounded.Mic,
+                        contentDescription = null,
+                        tint = animatedColor(if (isRecording) colors.rec else colors.text2),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (isRecording) "Listening…" else "Voice note",
+                        color = animatedColor(if (isRecording) colors.rec else colors.text2),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f).padding(start = 8.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .bounceClick(0.88f) {
                                 speechHelper.stopListening()
                                 userGuidance = ""
                                 showVoiceBox = false
                             }
-                        )
+                            .size(36.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Remove voice note", tint = colors.text2, modifier = Modifier.size(17.dp))
                     }
                 }
 
@@ -348,31 +338,19 @@ fun CompoundCaptureSheet(
                     LiveCoralWaveform(recColor = colors.rec)
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.elev)
-                        .padding(12.dp)
-                ) {
-                    BasicTextField(
-                        value = userGuidance,
-                        onValueChange = { userGuidance = it },
-                        textStyle = TextStyle(color = colors.text, fontSize = 13.5.sp, lineHeight = 19.sp),
-                        cursorBrush = SolidColor(colors.pop),
-                        decorationBox = { inner ->
-                            if (userGuidance.isBlank()) {
-                                Text(
-                                    "Speak or type instruction for Gemini (e.g. 'Sirf 2nd website ka link nikaalna')...",
-                                    color = colors.text2,
-                                    fontSize = 13.sp
-                                )
-                            }
-                            inner()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                BasicTextField(
+                    value = userGuidance,
+                    onValueChange = { userGuidance = it },
+                    textStyle = TextStyle(color = colors.text, fontSize = 14.sp, lineHeight = 20.sp),
+                    cursorBrush = SolidColor(colors.pop),
+                    decorationBox = { inner ->
+                        if (userGuidance.isBlank()) {
+                            Text("Say or type what to find", color = colors.text2, fontSize = 14.sp)
+                        }
+                        inner()
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(end = 6.dp)
+                )
             }
         }
 
@@ -515,25 +493,25 @@ private fun LiveCoralWaveform(recColor: Color) {
     val infinite = rememberInfiniteTransition(label = "wave")
     val phase by infinite.animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse),
-        label = "bar"
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
+        label = "wavePhase"
     )
-    val heights = listOf(10, 22, 14, 28, 18, 32, 16, 26, 12, 30, 20, 14, 24, 16, 28, 12)
+    // Evenly spaced bars that rise and fall in a travelling wave, centred in the box.
     Row(
-        modifier = Modifier.fillMaxWidth().height(34.dp),
+        modifier = Modifier.fillMaxWidth().height(30.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly
+        horizontalArrangement = Arrangement.Center
     ) {
-        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(recColor))
-        heights.forEachIndexed { idx, baseH ->
-            val factor = if (idx % 2 == 0) 0.5f + phase * 0.5f else 1f - phase * 0.45f
+        repeat(26) { idx ->
             Box(
                 modifier = Modifier
+                    .padding(horizontal = 2.dp)
                     .width(3.dp)
-                    .height((baseH * factor).dp)
+                    .height(30.dp)
+                    .graphicsLayer { scaleY = 0.16f + 0.84f * abs(sin(phase + idx * 0.5f)) }
                     .clip(RoundedCornerShape(999.dp))
-                    .background(recColor)
+                    .background(recColor.copy(alpha = 0.9f))
             )
         }
     }

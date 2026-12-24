@@ -55,6 +55,16 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
+import com.secondmind.app.data.repository.ImportResult
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Switch
@@ -95,6 +105,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Settings has two pages: the everyday one, and "Advanced" for everything about how Gemini is used. */
 @Composable
 fun SettingsScreen(
     settings: UserSettings,
@@ -106,9 +117,70 @@ fun SettingsScreen(
     onSelectAskLimit: (Int) -> Unit,
     onToggleAutoSave: (Boolean) -> Unit,
     onExportJson: suspend () -> String,
+    onImportJson: suspend (String) -> Result<ImportResult>,
     onClearAll: () -> Unit,
     aiLog: List<AiLogEntry>,
     usage: GeminiUsageState
+) {
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = advanced) { advanced = false }
+
+    AnimatedContent(
+        targetState = advanced,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            if (targetState) {
+                (slideInHorizontally(tween(Motion.Medium, easing = Motion.Emphasized)) { it / 6 } +
+                    fadeIn(tween(Motion.Medium, delayMillis = 40))) togetherWith
+                    (slideOutHorizontally(tween(Motion.Medium, easing = Motion.Emphasized)) { -it / 8 } +
+                        fadeOut(tween(Motion.Quick)))
+            } else {
+                (slideInHorizontally(tween(Motion.Medium, easing = Motion.Emphasized)) { -it / 8 } +
+                    fadeIn(tween(Motion.Medium, delayMillis = 40))) togetherWith
+                    (slideOutHorizontally(tween(Motion.Medium, easing = Motion.Emphasized)) { it / 6 } +
+                        fadeOut(tween(Motion.Quick)))
+            }
+        },
+        label = "settingsPage"
+    ) { showAdvanced ->
+        if (showAdvanced) {
+            AdvancedSettingsPage(
+                settings = settings,
+                onSelectModel = onSelectModel,
+                onSelectAskLimit = onSelectAskLimit,
+                aiLog = aiLog,
+                usage = usage,
+                onBack = { advanced = false }
+            )
+        } else {
+            SettingsMainPage(
+                settings = settings,
+                onSaveApiKey = onSaveApiKey,
+                onTestApiKey = onTestApiKey,
+                onSelectTheme = onSelectTheme,
+                onSelectLayout = onSelectLayout,
+                onToggleAutoSave = onToggleAutoSave,
+                onExportJson = onExportJson,
+                onImportJson = onImportJson,
+                onClearAll = onClearAll,
+                onOpenAdvanced = { advanced = true }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsMainPage(
+    settings: UserSettings,
+    onSaveApiKey: (String) -> Unit,
+    onTestApiKey: suspend (String, String) -> Result<String>,
+    onSelectTheme: (ThemePreference) -> Unit,
+    onSelectLayout: (LayoutPreference) -> Unit,
+    onToggleAutoSave: (Boolean) -> Unit,
+    onExportJson: suspend () -> String,
+    onImportJson: suspend (String) -> Result<ImportResult>,
+    onClearAll: () -> Unit,
+    onOpenAdvanced: () -> Unit
 ) {
     val colors = LocalVaultColors.current
     val context = LocalContext.current
@@ -118,6 +190,47 @@ fun SettingsScreen(
     var showKey by remember { mutableStateOf(false) }
     var testStatus by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
+
+    // Backup goes to a real file the person picks, and comes back from one.
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val saved = runCatching {
+                val json = onExportJson()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                        ?: error("Could not open the file")
+                }
+            }
+            Toast.makeText(
+                context,
+                if (saved.isSuccess) "Backup saved" else "Could not save the backup",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: error("Could not open the file")
+                }
+            }
+            val result = text.fold(onSuccess = { onImportJson(it) }, onFailure = { Result.failure(it) })
+            val message = result.fold(
+                onSuccess = {
+                    when {
+                        it.added == 0 && it.skipped == 0 -> "The backup is empty"
+                        it.added == 0 -> "Nothing new: all ${it.skipped} saves are already in your vault"
+                        it.skipped == 0 -> "Added ${it.added} saves"
+                        else -> "Added ${it.added} saves, skipped ${it.skipped} already in your vault"
+                    }
+                },
+                onFailure = { (it as? IllegalArgumentException)?.message ?: "Could not read that file" }
+            )
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp + navBarBottom()),
@@ -198,18 +311,6 @@ fun SettingsScreen(
                         modifier = Modifier.bounceClick(0.9f) { showKey = !showKey }
                     )
                 }
-
-                // Model choice: a plain row that opens a list, like the settings in Google apps
-                ChoiceRow(
-                    title = "Gemini model",
-                    options = listOf(
-                        Choice(GeminiModels.FAST, "3.5 Flash-Lite", "Fast and light on your free limit. Recommended."),
-                        Choice(GeminiModels.SMART, "3.8 Flash", "Smarter answers, uses more of your free limit.")
-                    ),
-                    selected = settings.geminiModel,
-                    onSelect = onSelectModel,
-                    contentPadding = PaddingValues(vertical = 4.dp)
-                )
 
                 // Save + Test Buttons
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -302,46 +403,6 @@ fun SettingsScreen(
             }
         }
 
-        // What Snag used today (Google offers no "quota left" call, so this is counted here)
-        item { UsageCard(usage = usage) }
-
-        // Proof of what was actually sent to Gemini and what came back
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(colors.card)
-                    .border(1.dp, colors.border, RoundedCornerShape(24.dp))
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("Gemini activity", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                if (aiLog.isEmpty()) {
-                    Text("No request sent yet. Tap Test Key or save a link.", color = colors.text2, fontSize = 12.5.sp)
-                }
-                val clock = remember { SimpleDateFormat("d MMM, HH:mm:ss", Locale.getDefault()) }
-                aiLog.forEach { entry ->
-                    val ok = entry.code in 200..299
-                    val status = when {
-                        entry.code == -1 -> "Not sent"
-                        entry.code == 0 -> "No response"
-                        ok -> "${entry.code} OK"
-                        else -> "Error ${entry.code}"
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "$status · ${clock.format(Date(entry.time))} · ${entry.millis} ms",
-                            color = if (ok) colors.mint else colors.rec,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text("${entry.model} · ${entry.note}", color = colors.text2, fontSize = 11.5.sp, lineHeight = 16.sp)
-                    }
-                }
-            }
-        }
-
         // 2. Preferences Card (Exact match of 10-settings/dark.png)
         item {
             Column(
@@ -381,20 +442,47 @@ fun SettingsScreen(
                     onSelect = onSelectLayout
                 )
                 SettingsDivider()
-                ChoiceRow(
-                    title = "AI search limit",
-                    options = listOf(10, 20, 50).map { Choice(it, "$it questions a day") },
-                    selected = settings.aiAskLimit,
-                    onSelect = onSelectAskLimit,
-                    hint = "Each AI question sends only a few matching saves and gets a short reply, so it uses very few free tokens. Normal search never uses any."
-                )
-                SettingsDivider()
                 SwitchRow(
                     title = "YouTube auto-save",
                     description = "Save a shared YouTube link by itself after 3.5 seconds. Turn off to confirm each save yourself.",
                     checked = settings.autoSaveCountdown,
                     onCheckedChange = onToggleAutoSave
                 )
+            }
+        }
+
+        // Everything about how Gemini is used lives one page deeper.
+        item {
+            Row(
+                modifier = Modifier
+                    .bounceClick(0.985f) { onOpenAdvanced() }
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(colors.card)
+                    .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.elev),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Tune, contentDescription = null, tint = colors.text, modifier = Modifier.size(20.dp))
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Advanced", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Gemini model, daily AI limit, usage and activity",
+                        color = colors.text2,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.text2, modifier = Modifier.size(22.dp))
             }
         }
 
@@ -414,14 +502,8 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .bounceClick(0.98f) {
-                            scope.launch {
-                                val json = onExportJson()
-                                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/json"
-                                    putExtra(Intent.EXTRA_TEXT, json)
-                                    putExtra(Intent.EXTRA_SUBJECT, "Snag Vault Backup")
-                                }, "Export Vault JSON"))
-                            }
+                            val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                            exportLauncher.launch("snag-backup-$day.json")
                         }
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
@@ -431,7 +513,29 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(Icons.Rounded.Download, contentDescription = null, tint = colors.text, modifier = Modifier.size(18.dp))
-                    Text("Export Vault (JSON)", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Export backup (JSON)", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+
+                Row(
+                    modifier = Modifier
+                        .bounceClick(0.98f) { importLauncher.launch(arrayOf("*/*")) }
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.elev)
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Rounded.Upload, contentDescription = null, tint = colors.text, modifier = Modifier.size(18.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Import backup (JSON)", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Adds saves from a backup file. Saves already here are skipped.",
+                            color = colors.text2,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
                 }
 
                 Row(
@@ -452,7 +556,126 @@ fun SettingsScreen(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Snag · v1.0.5 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.6 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdvancedSettingsPage(
+    settings: UserSettings,
+    onSelectModel: (String) -> Unit,
+    onSelectAskLimit: (Int) -> Unit,
+    aiLog: List<AiLogEntry>,
+    usage: GeminiUsageState,
+    onBack: () -> Unit
+) {
+    val colors = LocalVaultColors.current
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp + navBarBottom()),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas)
+            .statusBarsPadding()
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.bounceClick(0.88f) { onBack() }.size(44.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = colors.text, modifier = Modifier.size(22.dp))
+                }
+                Text(
+                    text = "Advanced",
+                    color = colors.text,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp,
+                    modifier = Modifier.padding(start = 2.dp)
+                )
+            }
+        }
+
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(colors.card)
+                    .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+                    .padding(vertical = 8.dp)
+            ) {
+                Text(
+                    "Gemini",
+                    color = colors.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 4.dp)
+                )
+                ChoiceRow(
+                    title = "Model",
+                    options = listOf(
+                        Choice(GeminiModels.FAST, "3.5 Flash-Lite", "Fast and light on your free limit. Recommended."),
+                        Choice(GeminiModels.SMART, "3.8 Flash", "Smarter answers, uses more of your free limit.")
+                    ),
+                    selected = settings.geminiModel,
+                    onSelect = onSelectModel
+                )
+                SettingsDivider()
+                ChoiceRow(
+                    title = "AI search limit",
+                    options = listOf(10, 20, 50).map { Choice(it, "$it questions a day") },
+                    selected = settings.aiAskLimit,
+                    onSelect = onSelectAskLimit,
+                    hint = "Each AI question sends only a few matching saves and gets a short reply, so it uses very few free tokens. Normal search never uses any."
+                )
+            }
+        }
+
+        // What Snag used today (Google offers no "quota left" call, so this is counted here)
+        item { UsageCard(usage = usage) }
+
+        // Proof of what was actually sent to Gemini and what came back
+        item { ActivityCard(aiLog = aiLog) }
+    }
+}
+
+@Composable
+private fun ActivityCard(aiLog: List<AiLogEntry>) {
+    val colors = LocalVaultColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.card)
+            .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Gemini activity", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        if (aiLog.isEmpty()) {
+            Text("No request sent yet. Tap Test Key or save a link.", color = colors.text2, fontSize = 12.5.sp)
+        }
+        val clock = remember { SimpleDateFormat("d MMM, HH:mm:ss", Locale.getDefault()) }
+        aiLog.forEach { entry ->
+            val ok = entry.code in 200..299
+            val status = when {
+                entry.code == -1 -> "Not sent"
+                entry.code == 0 -> "No response"
+                ok -> "${entry.code} OK"
+                else -> "Error ${entry.code}"
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "$status · ${clock.format(Date(entry.time))} · ${entry.millis} ms",
+                    color = if (ok) colors.mint else colors.rec,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text("${entry.model} · ${entry.note}", color = colors.text2, fontSize = 11.5.sp, lineHeight = 16.sp)
             }
         }
     }

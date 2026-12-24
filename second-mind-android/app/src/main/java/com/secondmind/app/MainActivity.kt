@@ -261,6 +261,7 @@ class MainActivity : ComponentActivity() {
                                         onSelectAskLimit = { prefs.setAiAskLimit(it) },
                                         onToggleAutoSave = { prefs.setAutoSaveCountdown(it) },
                                         onExportJson = { repo.exportVaultJson(items) },
+                                        onImportJson = { raw -> repo.importVaultJson(raw) },
                                         onClearAll = { scope.launch { repo.clearAll() } },
                                         aiLog = aiLog,
                                         usage = usage

@@ -147,34 +147,22 @@ class VaultRepository(
         dao.updateItem(existing.copy(tagsCsv = tags.joinToString(","), updatedAt = System.currentTimeMillis()))
     }
 
-    suspend fun exportVaultJson(items: List<VaultItemWithLinks>): String = withContext(Dispatchers.IO) {
-        val arr = JSONArray()
-        items.forEach { wrapper ->
-            val i = wrapper.item
-            val obj = JSONObject().apply {
-                put("id", i.id)
-                put("title", i.title)
-                put("summary", i.summary)
-                put("category", i.category)
-                put("primary_url", i.primaryUrl)
-                put("source_url", i.sourceUrl)
-                put("source_platform", i.sourcePlatform)
-                put("user_guidance", i.userGuidance)
-                put("raw_summary_text", i.rawSummaryText)
-                put("tags", JSONArray(i.tagList()))
-                put("links", JSONArray().apply {
-                    wrapper.links.forEach { l ->
-                        put(JSONObject().apply {
-                            put("label", l.label)
-                            put("url", l.url)
-                            put("verified", l.isVerified)
-                        })
-                    }
-                })
+    suspend fun exportVaultJson(items: List<VaultItemWithLinks>): String =
+        withContext(Dispatchers.IO) { VaultBackup.toJson(items) }
+
+    /** Adds saves from a backup. Saves already in the vault are left alone, nothing is overwritten or researched again. */
+    suspend fun importVaultJson(raw: String): Result<ImportResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val parsed = VaultBackup.parse(raw)
+            var added = 0
+            parsed.forEach { w ->
+                if (dao.getItemById(w.item.id) == null) {
+                    dao.replaceItemAndLinks(w.item, w.links)
+                    added++
+                }
             }
-            arr.put(obj)
+            ImportResult(added = added, skipped = parsed.size - added)
         }
-        arr.toString(2)
     }
 
     private suspend fun saveCompressedScreenshot(itemId: String, uri: Uri): String? = withContext(Dispatchers.IO) {

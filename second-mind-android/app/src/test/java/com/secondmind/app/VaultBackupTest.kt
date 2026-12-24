@@ -47,6 +47,15 @@ class VaultBackupTest {
     }
 
     @Test
+    fun movieCategoryIsKept() {
+        val json = """[{"id":"m","title":"Interstellar","summary":"Space film","category":"Movie / Show","primary_url":"https://a.com",
+            "source_url":"","source_platform":"TEXT","user_guidance":"","raw_summary_text":"","tags":["film"],
+            "links":[{"label":"A","url":"https://a.com","verified":false}]}]"""
+
+        assertEquals(VaultCategories.MOVIE, VaultBackup.parse(json).single().item.category)
+    }
+
+    @Test
     fun anOlderPlainExportStillImports() {
         val old = """[{"id":"x","title":"Lofi","summary":"Calm beats","category":"Viral Song","primary_url":"https://a.com",
             "source_url":"","source_platform":"TEXT","user_guidance":"","raw_summary_text":"","tags":["music"],

@@ -4,6 +4,7 @@ import android.util.Base64
 import com.secondmind.app.data.local.ResolvedLinkEntity
 import com.secondmind.app.data.local.VaultCategories
 import com.secondmind.app.data.local.VaultItemEntity
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -58,7 +59,9 @@ class GeminiResearchClient(
     /** Called after every answer from Gemini, so the app can keep daily request and token counts. */
     private val onUsage: (UsageEvent) -> Unit = {},
     /** True while the key's quota is known to refuse Google Search: Snag then skips it. */
-    private val searchBlocked: () -> Boolean = { false }
+    private val searchBlocked: () -> Boolean = { false },
+    /** Where the real title of a YouTube video comes from (YouTube's public oEmbed, no key). Blank turns it off. */
+    private val youtubeMetaUrl: String = "https://www.youtube.com/oembed"
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(25, TimeUnit.SECONDS)
@@ -74,14 +77,15 @@ Convert messy social saves (YouTube Shorts, Instagram Reels, Meta AI summaries, 
 
 STRICT RULES:
 1. USER VOICE GUIDANCE PRIORITY: If user_guidance is provided, treat it as the HIGHEST-PRIORITY instruction. Follow it strictly (extract only what the user asked for, use requested category/tags).
-2. ACTION FIRST: Never use clickbait video captions as the title. Set title to the actual resolved tool, app, song, place, or concept name.
+   - It is speech-to-text, so spellings of names can be wrong (English or film names heard in Hindi come out garbled). Take the INTENT from it, but spell every name from the official video title, the video itself, the page, or search results. Never copy a doubtful spelling.
+2. ACTION FIRST: Never use clickbait video captions as the title. Set title to the actual resolved tool, app, song, movie or show, place, or concept name. For a movie, series or show use its exact official title, and put the year and a one-line plot in the summary.
 3. SUMMARY STYLE: Crisp 1-2 line utility summary explaining what it does. Match the user's natural language (English or clean Hinglish).
 4. MULTI-ITEM SUPPORT: If the source mentions multiple tools/apps/songs (and user_guidance did not restrict to one), list each distinct resource inside resolved_links[].
 5. LIVE RESEARCH & ZERO HALLUCINATED URLS: Use Google Search to find exact official homepage, Google Play Store link, Spotify/YouTube Music link, or Google Maps link.
    - Set is_verified=true ONLY when the exact URL is confirmed via search.
    - If unsure, set is_verified=false and provide a clean search URL (https://www.google.com/search?q=...) instead of inventing a domain.
 6. CATEGORY LOCK: Choose category strictly from:
-   ["Tool / Website", "Android App", "SFX / Audio", "Viral Song", "Study / Note", "Place / Travel", "Product", "Idea / Hook"].
+   ["Tool / Website", "Android App", "SFX / Audio", "Viral Song", "Movie / Show", "Study / Note", "Place / Travel", "Product", "Idea / Hook"].
 7. TAGS: 3 to 5 lowercase searchable tags including synonyms (e.g. ["sfx", "whoosh", "editing"]).
 8. OUTPUT ONLY VALID JSON (no markdown fences, no commentary) with this exact structure:
 {
@@ -223,11 +227,15 @@ Reply as JSON only: {"answer":"...","items":[numbers of the saves that fit, at m
             fetchedWebMeta = fetchBasicWebMeta(item.sourceUrl)
         }
 
+        // The video's real title, so a misheard name in the voice note can be spelt right.
+        val youtubeMeta = if (isYoutube) fetchYoutubeMeta(item.sourceUrl) else ""
+
         // Text prompt combining Source URL, Meta AI Summary, Web Meta, and Voice Guidance
         val prompt = StringBuilder().apply {
             appendLine("Analyze this saved item and return the strict JSON Smart Action Card:")
             if (item.sourceUrl.isNotBlank()) appendLine("- Source Platform: ${item.sourcePlatform}\n- Source URL: ${item.sourceUrl}")
-            if (item.userGuidance.isNotBlank()) appendLine("- HIGHEST PRIORITY USER VOICE GUIDANCE: ${item.userGuidance}")
+            if (item.userGuidance.isNotBlank()) appendLine("- HIGHEST PRIORITY USER VOICE GUIDANCE (speech-to-text, names may be misspelt, so check them against the video title): ${item.userGuidance}")
+            if (youtubeMeta.isNotBlank()) appendLine("- Official YouTube details (spell names exactly like this):\n$youtubeMeta")
             if (item.rawSummaryText.isNotBlank()) appendLine("- Pasted Summary / Meta AI Summary / Note:\n${item.rawSummaryText}")
             if (fetchedWebMeta.isNotBlank()) appendLine("- Fetched Webpage Context:\n$fetchedWebMeta")
         }
@@ -425,6 +433,26 @@ Reply as JSON only: {"answer":"...","items":[numbers of the saves that fit, at m
     private fun youtubeWatchUrl(url: String): String {
         val id = Regex("(?:shorts/|youtu\\.be/)([A-Za-z0-9_-]{6,})").find(url)?.groupValues?.get(1)
         return if (id != null) "https://www.youtube.com/watch?v=$id" else url
+    }
+
+    /** The video's real title and channel from YouTube's own public oEmbed endpoint. Best effort: blank on any failure. */
+    private fun fetchYoutubeMeta(url: String): String {
+        if (youtubeMetaUrl.isBlank()) return ""
+        return runCatching {
+            val endpoint = youtubeMetaUrl.toHttpUrl().newBuilder()
+                .addQueryParameter("url", youtubeWatchUrl(url))
+                .addQueryParameter("format", "json")
+                .build()
+            val req = Request.Builder().url(endpoint).header("User-Agent", "Mozilla/5.0 (Linux; Android 14)").build()
+            client.newBuilder().callTimeout(6, TimeUnit.SECONDS).build().newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching ""
+                val o = JSONObject(resp.body?.string().orEmpty())
+                listOfNotNull(
+                    o.optString("title").takeIf { it.isNotBlank() }?.let { "Video title: $it" },
+                    o.optString("author_name").takeIf { it.isNotBlank() }?.let { "Channel: $it" }
+                ).joinToString("\n")
+            }
+        }.getOrDefault("")
     }
 
     private fun fetchBasicWebMeta(targetUrl: String): String {

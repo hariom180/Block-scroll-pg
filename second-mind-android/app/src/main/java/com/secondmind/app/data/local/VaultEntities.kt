@@ -15,18 +15,20 @@ object VaultCategories {
     const val APP = "Android App"
     const val SFX = "SFX / Audio"
     const val SONG = "Viral Song"
+    const val MOVIE = "Movie / Show"
     const val STUDY = "Study / Note"
     const val PLACE = "Place / Travel"
     const val PRODUCT = "Product"
     const val IDEA = "Idea / Hook"
 
-    val all = listOf(TOOL, APP, SFX, SONG, STUDY, PLACE, PRODUCT, IDEA)
+    val all = listOf(TOOL, APP, SFX, SONG, MOVIE, STUDY, PLACE, PRODUCT, IDEA)
 
     fun shortLabel(category: String): String = when (category) {
         TOOL -> "Tools"
         APP -> "Apps"
         SFX -> "SFX"
         SONG -> "Songs"
+        MOVIE -> "Movies"
         STUDY -> "Study"
         PLACE -> "Places"
         PRODUCT -> "Products"

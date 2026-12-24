@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Smartphone
@@ -93,6 +94,7 @@ fun categoryColor(category: String): Color = when (category) {
     VaultCategories.APP -> Color(0xFFC8F93B)
     VaultCategories.SFX -> Color(0xFFA78BFA)
     VaultCategories.SONG -> Color(0xFFFF5C8A)
+    VaultCategories.MOVIE -> Color(0xFF60A5FA)
     VaultCategories.STUDY -> Color(0xFFFBBF24)
     VaultCategories.PLACE -> Color(0xFF34D399)
     VaultCategories.PRODUCT -> Color(0xFFFB923C)
@@ -105,6 +107,7 @@ fun categoryIcon(category: String): ImageVector = when (category) {
     VaultCategories.APP -> Icons.Rounded.Smartphone
     VaultCategories.SFX -> Icons.Rounded.GraphicEq
     VaultCategories.SONG -> Icons.Rounded.MusicNote
+    VaultCategories.MOVIE -> Icons.Rounded.Movie
     VaultCategories.STUDY -> Icons.Rounded.MenuBook
     VaultCategories.PLACE -> Icons.Rounded.LocationOn
     VaultCategories.PRODUCT -> Icons.Rounded.ShoppingBag

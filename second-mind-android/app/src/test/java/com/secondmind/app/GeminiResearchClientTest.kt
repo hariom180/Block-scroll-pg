@@ -27,7 +27,7 @@ class GeminiResearchClientTest {
     @Before
     fun start() {
         server.start()
-        client = GeminiResearchClient(server.url("/v1beta").toString(), log::add)
+        client = GeminiResearchClient(server.url("/v1beta").toString(), log::add, youtubeMetaUrl = "")
     }
 
     @After
@@ -127,6 +127,50 @@ class GeminiResearchClientTest {
         val body = JSONObject(server.takeRequest().body.readUtf8())
         val first = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0)
         assertEquals("https://www.youtube.com/watch?v=abc123XYZ", first.getJSONObject("file_data").getString("file_uri"))
+    }
+
+    @Test
+    fun movieCategoryAndMisheardVoiceAreExplainedToGemini() {
+        server.enqueue(reply(card, searched = false))
+
+        client.enrichItem(
+            VaultItemEntity(id = "3", sourcePlatform = "TEXT", userGuidance = "ye movie hai naam save kar lo"),
+            "k",
+            GeminiModels.FAST
+        )
+
+        val body = JSONObject(server.takeRequest().body.readUtf8())
+        val system = body.getJSONObject("system_instruction").getJSONArray("parts").getJSONObject(0).getString("text")
+        assertTrue(system.contains("Movie / Show"))
+        assertTrue(system.contains("speech-to-text"))
+        val user = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").toString()
+        assertTrue(user.contains("names may be misspelt"))
+    }
+
+    @Test
+    fun youtubeTitleIsAddedSoNamesCanBeSpeltRight() {
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse =
+                if (request.path.orEmpty().startsWith("/oembed")) {
+                    MockResponse().setBody("""{"title":"Interstellar Official Trailer","author_name":"Paramount"}""")
+                } else {
+                    reply(card, searched = false)
+                }
+        }
+        val withTitle = GeminiResearchClient(server.url("/v1beta").toString(), log::add, youtubeMetaUrl = server.url("/oembed").toString())
+
+        withTitle.enrichItem(
+            VaultItemEntity(id = "4", sourcePlatform = "YOUTUBE", sourceUrl = "https://youtu.be/abc123XYZ"),
+            "k",
+            GeminiModels.FAST
+        )
+
+        var sawTitle = false
+        repeat(server.requestCount) {
+            val r = server.takeRequest()
+            if (r.path.orEmpty().contains("generateContent") && r.body.readUtf8().contains("Interstellar Official Trailer")) sawTitle = true
+        }
+        assertTrue(sawTitle)
     }
 
     private fun quotaFailure(quotaId: String, limit: String, retry: String) = MockResponse().setResponseCode(429).setBody(

@@ -434,8 +434,9 @@ fun SearchScreen(
                                 Text("Quick jump by category", color = colors.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                 val cats = listOf(
                                     VaultCategories.SFX, VaultCategories.SONG,
-                                    VaultCategories.TOOL, VaultCategories.PLACE,
-                                    VaultCategories.STUDY, VaultCategories.APP
+                                    VaultCategories.MOVIE, VaultCategories.TOOL,
+                                    VaultCategories.PLACE, VaultCategories.STUDY,
+                                    VaultCategories.APP, VaultCategories.PRODUCT
                                 )
                                 cats.chunked(2).forEach { pair ->
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

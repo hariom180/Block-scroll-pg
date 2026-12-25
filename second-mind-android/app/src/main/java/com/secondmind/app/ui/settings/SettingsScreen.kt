@@ -98,6 +98,7 @@ import java.util.Date
 import java.util.Locale
 import com.secondmind.app.data.local.LayoutPreference
 import com.secondmind.app.data.local.ThemePreference
+import com.secondmind.app.data.screenshot.ScreenshotWatcher
 import com.secondmind.app.data.local.UserSettings
 import com.secondmind.app.ui.components.openExternalUrl
 import com.secondmind.app.ui.theme.LocalVaultColors
@@ -116,6 +117,7 @@ fun SettingsScreen(
     onSelectLayout: (LayoutPreference) -> Unit,
     onSelectAskLimit: (Int) -> Unit,
     onToggleAutoSave: (Boolean) -> Unit,
+    onToggleScreenshotPrompt: (Boolean) -> Unit,
     onExportJson: suspend () -> String,
     onImportJson: suspend (String) -> Result<ImportResult>,
     onClearAll: () -> Unit,
@@ -160,6 +162,7 @@ fun SettingsScreen(
                 onSelectTheme = onSelectTheme,
                 onSelectLayout = onSelectLayout,
                 onToggleAutoSave = onToggleAutoSave,
+                onToggleScreenshotPrompt = onToggleScreenshotPrompt,
                 onExportJson = onExportJson,
                 onImportJson = onImportJson,
                 onClearAll = onClearAll,
@@ -177,6 +180,7 @@ private fun SettingsMainPage(
     onSelectTheme: (ThemePreference) -> Unit,
     onSelectLayout: (LayoutPreference) -> Unit,
     onToggleAutoSave: (Boolean) -> Unit,
+    onToggleScreenshotPrompt: (Boolean) -> Unit,
     onExportJson: suspend () -> String,
     onImportJson: suspend (String) -> Result<ImportResult>,
     onClearAll: () -> Unit,
@@ -190,6 +194,15 @@ private fun SettingsMainPage(
     var showKey by remember { mutableStateOf(false) }
     var testStatus by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
+
+    // The screenshot prompt needs photo and notification access; the switch only turns on once both are allowed.
+    val screenshotPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (ScreenshotWatcher.hasAccess(context)) {
+            onToggleScreenshotPrompt(true)
+        } else {
+            Toast.makeText(context, "Allow notifications and photo access, then switch this on again.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     // Backup goes to a real file the person picks, and comes back from one.
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -448,6 +461,19 @@ private fun SettingsMainPage(
                     checked = settings.autoSaveCountdown,
                     onCheckedChange = onToggleAutoSave
                 )
+                SettingsDivider()
+                SwitchRow(
+                    title = "Offer to save screenshots",
+                    description = "Right after you take a screenshot, show a \"Save to Snag\" notification. Snag only looks at the newest screenshot, on this phone.",
+                    checked = settings.screenshotPrompt,
+                    onCheckedChange = { on ->
+                        when {
+                            !on -> onToggleScreenshotPrompt(false)
+                            ScreenshotWatcher.hasAccess(context) -> onToggleScreenshotPrompt(true)
+                            else -> screenshotPermissions.launch(ScreenshotWatcher.requiredPermissions())
+                        }
+                    }
+                )
             }
         }
 
@@ -556,7 +582,7 @@ private fun SettingsMainPage(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Snag · v1.0.8 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.9 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
             }
         }
     }

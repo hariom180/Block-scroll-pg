@@ -3,7 +3,9 @@ package com.secondmind.app.data.remote
 import android.util.Base64
 import com.secondmind.app.data.local.ResolvedLinkEntity
 import com.secondmind.app.data.local.VaultCategories
+import com.secondmind.app.data.local.MAX_SAVE_IMAGES
 import com.secondmind.app.data.local.VaultItemEntity
+import com.secondmind.app.data.local.existingImageFiles
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -210,15 +212,13 @@ Reply as JSON only: {"answer":"...","items":[numbers of the saves that fit, at m
         val otherParts = mutableListOf<JSONObject>()
 
         // Attached Screenshot -> Gemini Vision
-        if (!item.localScreenshotPath.isNullOrBlank()) {
-            val file = File(item.localScreenshotPath)
-            if (file.exists() && file.length() > 0) {
-                val b64 = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-                val mime = if (file.name.endsWith(".png", true)) "image/png"
-                    else if (file.name.endsWith(".webp", true)) "image/webp"
-                    else "image/jpeg"
-                otherParts.add(JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", b64)))
-            }
+        val pictures = item.existingImageFiles.take(MAX_SAVE_IMAGES)
+        pictures.forEach { file ->
+            val b64 = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+            val mime = if (file.name.endsWith(".png", true)) "image/png"
+                else if (file.name.endsWith(".webp", true)) "image/webp"
+                else "image/jpeg"
+            otherParts.add(JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", b64)))
         }
 
         // Web page snippet fetch (best-effort for non-social web URLs)
@@ -234,6 +234,7 @@ Reply as JSON only: {"answer":"...","items":[numbers of the saves that fit, at m
         val prompt = StringBuilder().apply {
             appendLine("Analyze this saved item and return the strict JSON Smart Action Card:")
             if (item.sourceUrl.isNotBlank()) appendLine("- Source Platform: ${item.sourcePlatform}\n- Source URL: ${item.sourceUrl}")
+            if (pictures.size > 1) appendLine("- ${pictures.size} screenshots are attached above: read all of them and combine what they show.")
             if (item.userGuidance.isNotBlank()) appendLine("- HIGHEST PRIORITY USER VOICE GUIDANCE (speech-to-text, names may be misspelt, so check them against the video title): ${item.userGuidance}")
             if (youtubeMeta.isNotBlank()) appendLine("- Official YouTube details (spell names exactly like this):\n$youtubeMeta")
             if (item.rawSummaryText.isNotBlank()) appendLine("- Pasted Summary / Meta AI Summary / Note:\n${item.rawSummaryText}")

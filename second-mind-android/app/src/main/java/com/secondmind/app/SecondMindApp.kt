@@ -6,6 +6,7 @@ import com.secondmind.app.data.local.AppPreferences
 import com.secondmind.app.data.remote.GeminiResearchClient
 import com.secondmind.app.data.search.AiSearchEngine
 import com.secondmind.app.data.repository.VaultRepository
+import com.secondmind.app.data.screenshot.ScreenshotWatcher
 
 class AppContainer(app: Application) {
     val database: AppDatabase = AppDatabase.getInstance(app)
@@ -30,5 +31,9 @@ class SecondMindApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Wait for the next screenshot again after a restart or an update.
+        if (container.preferences.settings.value.screenshotPrompt && ScreenshotWatcher.hasAccess(this)) {
+            ScreenshotWatcher.schedule(this)
+        }
     }
 }

@@ -17,6 +17,8 @@ data class UserSettings(
     val theme: ThemePreference = ThemePreference.OLED_DARK,
     val defaultLayout: LayoutPreference = LayoutPreference.RICH_LIST,
     val autoSaveCountdown: Boolean = true,
+    /** Show a "Save to Snag" notification right after a screenshot is taken. Off until the person asks for it. */
+    val screenshotPrompt: Boolean = false,
     val recentSearches: List<String> = emptyList(),
     /** Most AI-mode questions Snag will send to Gemini per day (a guard for the free quota). */
     val aiAskLimit: Int = 20
@@ -40,6 +42,7 @@ class AppPreferences(context: Context) {
             theme = runCatching { ThemePreference.valueOf(themeName) }.getOrDefault(ThemePreference.OLED_DARK),
             defaultLayout = runCatching { LayoutPreference.valueOf(layoutName) }.getOrDefault(LayoutPreference.RICH_LIST),
             autoSaveCountdown = prefs.getBoolean("auto_save_countdown", true),
+            screenshotPrompt = prefs.getBoolean("screenshot_prompt", false),
             recentSearches = searches,
             aiAskLimit = prefs.getInt("ai_ask_limit", 20).coerceIn(1, 200)
         )
@@ -73,6 +76,11 @@ class AppPreferences(context: Context) {
     fun setAutoSaveCountdown(enabled: Boolean) {
         prefs.edit().putBoolean("auto_save_countdown", enabled).apply()
         _settings.value = _settings.value.copy(autoSaveCountdown = enabled)
+    }
+
+    fun setScreenshotPrompt(enabled: Boolean) {
+        prefs.edit().putBoolean("screenshot_prompt", enabled).apply()
+        _settings.value = _settings.value.copy(screenshotPrompt = enabled)
     }
 
     fun setAiAskLimit(limit: Int) {

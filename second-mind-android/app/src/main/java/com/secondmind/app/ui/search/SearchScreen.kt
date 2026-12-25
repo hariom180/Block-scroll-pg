@@ -12,6 +12,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -593,8 +595,8 @@ fun SearchScreen(
 }
 
 /**
- * One bar at the bottom, in thumb reach. Inside it: the field, a small "AI" switch, and a round button that is the
- * microphone while the field is empty and becomes send once there is text.
+ * One card at the bottom, in thumb reach. The text wraps and grows upward; underneath sit the small "AI" switch and a
+ * round button that is the microphone while the field is empty and becomes send once there is text.
  */
 @Composable
 private fun SearchComposer(
@@ -612,7 +614,7 @@ private fun SearchComposer(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalVaultColors.current
-    val pill = RoundedCornerShape(999.dp)
+    val shape = RoundedCornerShape(28.dp)
     val hasText = query.isNotBlank()
 
     Box(
@@ -627,11 +629,13 @@ private fun SearchComposer(
             )
             .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = bottomInset + 10.dp)
     ) {
-        Row(
+        // The text takes the full width and wraps onto new lines, growing the box upward (up to 6 lines, then it
+        // scrolls inside). The buttons stay on their own row underneath, like in Gemini.
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clip(pill)
+                .animateContentSize(tween(Motion.Short))
+                .clip(shape)
                 .background(colors.card)
                 .border(
                     1.5.dp,
@@ -642,73 +646,84 @@ private fun SearchComposer(
                             else -> colors.border
                         }
                     ),
-                    pill
+                    shape
                 )
-                .padding(start = 18.dp, end = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // The search icon only makes sense in normal search; in AI mode the field gets the room.
-            AnimatedVisibility(
-                visible = !aiMode,
-                enter = fadeIn(tween(Motion.Short)) + expandHorizontally(tween(Motion.Medium, easing = Motion.Emphasized)),
-                exit = fadeOut(tween(Motion.Quick)) + shrinkHorizontally(tween(Motion.Short))
-            ) {
-                Icon(
-                    Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = colors.text2,
-                    modifier = Modifier.padding(end = 10.dp).size(20.dp)
-                )
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = TextStyle(color = colors.text, fontSize = 15.5.sp),
-                cursorBrush = SolidColor(colors.pop),
-                keyboardOptions = KeyboardOptions(imeAction = if (aiMode) ImeAction.Send else ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSubmit() }, onSend = { onSubmit() }),
-                decorationBox = { inner ->
-                    if (query.isBlank()) {
-                        Text(
-                            when {
-                                listening -> "Listening…"
-                                aiMode -> "Ask about your saves"
-                                else -> "Search your vault"
-                            },
-                            color = if (listening) colors.rec else colors.text2,
-                            fontSize = 15.sp,
-                            maxLines = 1
-                        )
-                    }
-                    inner()
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { onFocusChange(it.isFocused) }
-            )
-            AnimatedVisibility(
-                visible = hasText,
-                enter = fadeIn(tween(Motion.Quick)) + scaleIn(tween(Motion.Short), initialScale = 0.5f),
-                exit = fadeOut(tween(Motion.Quick)) + scaleOut(tween(Motion.Quick), targetScale = 0.5f)
-            ) {
-                Box(
-                    modifier = Modifier.bounceClick(0.8f) { onClear() }.size(36.dp),
-                    contentAlignment = Alignment.Center
+            Row(verticalAlignment = Alignment.Top) {
+                // The search icon only makes sense in normal search; in AI mode the field gets the room.
+                AnimatedVisibility(
+                    visible = !aiMode,
+                    enter = fadeIn(tween(Motion.Short)) + expandHorizontally(tween(Motion.Medium, easing = Motion.Emphasized)),
+                    exit = fadeOut(tween(Motion.Quick)) + shrinkHorizontally(tween(Motion.Short))
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = colors.text2, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = colors.text2,
+                        modifier = Modifier.padding(end = 10.dp, top = 3.dp).size(20.dp)
+                    )
                 }
-            }
-            AiSwitch(active = aiMode, onClick = { onModeChange(!aiMode) })
-            Box(modifier = Modifier.padding(start = 6.dp)) {
-                ComposerAction(
-                    hasText = hasText,
-                    aiMode = aiMode,
-                    loading = loading,
-                    listening = listening,
-                    onMic = onMic,
-                    onSend = onSubmit
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    minLines = 1,
+                    maxLines = 6,
+                    textStyle = TextStyle(color = colors.text, fontSize = 15.5.sp, lineHeight = 22.sp),
+                    cursorBrush = SolidColor(colors.pop),
+                    // In AI mode Enter starts a new line (long instructions); send with the arrow button.
+                    keyboardOptions = KeyboardOptions(imeAction = if (aiMode) ImeAction.Default else ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }, onSend = { onSubmit() }),
+                    decorationBox = { inner ->
+                        if (query.isBlank()) {
+                            Text(
+                                when {
+                                    listening -> "Listening…"
+                                    aiMode -> "Ask about your saves"
+                                    else -> "Search your vault"
+                                },
+                                color = if (listening) colors.rec else colors.text2,
+                                fontSize = 15.5.sp,
+                                maxLines = 1
+                            )
+                        }
+                        inner()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 2.dp, bottom = 4.dp)
+                        .onFocusChanged { onFocusChange(it.isFocused) }
                 )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AiSwitch(active = aiMode, onClick = { onModeChange(!aiMode) })
+                Spacer(modifier = Modifier.weight(1f))
+                AnimatedVisibility(
+                    visible = hasText,
+                    enter = fadeIn(tween(Motion.Quick)) + scaleIn(tween(Motion.Short), initialScale = 0.5f),
+                    exit = fadeOut(tween(Motion.Quick)) + scaleOut(tween(Motion.Quick), targetScale = 0.5f)
+                ) {
+                    Box(
+                        modifier = Modifier.bounceClick(0.8f) { onClear() }.size(36.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = colors.text2, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Box(modifier = Modifier.padding(start = 6.dp)) {
+                    ComposerAction(
+                        hasText = hasText,
+                        aiMode = aiMode,
+                        loading = loading,
+                        listening = listening,
+                        onMic = onMic,
+                        onSend = onSubmit
+                    )
+                }
             }
         }
     }

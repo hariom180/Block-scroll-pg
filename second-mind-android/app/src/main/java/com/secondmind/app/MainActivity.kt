@@ -260,6 +260,10 @@ class MainActivity : ComponentActivity() {
                                         onSelectLayout = { prefs.setDefaultLayout(it) },
                                         onSelectAskLimit = { prefs.setAiAskLimit(it) },
                                         onToggleAutoSave = { prefs.setAutoSaveCountdown(it) },
+                                        onToggleScreenshotPrompt = { on ->
+                                            prefs.setScreenshotPrompt(on)
+                                            if (on) ScreenshotWatcher.schedule(applicationContext) else ScreenshotWatcher.cancel(applicationContext)
+                                        },
                                         onExportJson = { repo.exportVaultJson(items) },
                                         onImportJson = { raw -> repo.importVaultJson(raw) },
                                         onClearAll = { scope.launch { repo.clearAll() } },

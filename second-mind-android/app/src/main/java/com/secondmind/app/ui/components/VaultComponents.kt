@@ -80,6 +80,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import coil.compose.AsyncImage
+import com.secondmind.app.data.local.existingImageFiles
 import com.secondmind.app.data.local.ItemStatus
 import com.secondmind.app.data.local.VaultItemWithLinks
 import com.secondmind.app.ui.theme.LocalVaultColors
@@ -485,9 +486,10 @@ fun GridVaultCard(
                 .background(accent.copy(alpha = if (colors.isDark) 0.14f else 0.16f)),
             contentAlignment = Alignment.Center
         ) {
-            if (!item.localScreenshotPath.isNullOrBlank() && File(item.localScreenshotPath).exists()) {
+            val coverImage = item.existingImageFiles.firstOrNull()
+            if (coverImage != null) {
                 AsyncImage(
-                    model = File(item.localScreenshotPath),
+                    model = coverImage,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().height(104.dp)

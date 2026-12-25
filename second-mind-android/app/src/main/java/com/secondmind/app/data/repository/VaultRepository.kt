@@ -3,6 +3,8 @@ package com.secondmind.app.data.repository
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import androidx.work.BackoffPolicy
@@ -16,6 +18,9 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.secondmind.app.data.local.AppPreferences
 import com.secondmind.app.data.local.ItemStatus
+import com.secondmind.app.data.local.MAX_SAVE_IMAGES
+import com.secondmind.app.data.local.imagePaths
+import com.secondmind.app.data.local.toImagePathColumn
 import com.secondmind.app.data.local.ResolvedLinkEntity
 import com.secondmind.app.data.local.VaultCategories
 import com.secondmind.app.data.local.VaultDao
@@ -55,18 +60,19 @@ class VaultRepository(
         sourceUrl: String,
         rawSummaryText: String,
         userGuidance: String,
-        screenshotUri: Uri?
+        imageUris: List<Uri>
     ): String {
         val itemId = UUID.randomUUID().toString()
         val cleanedUrl = extractFirstUrl(sourceUrl)
-        val platform = detectPlatform(cleanedUrl, rawSummaryText, screenshotUri != null)
-        val savedScreenshotPath = screenshotUri?.let { saveCompressedScreenshot(itemId, it) }
+        val platform = detectPlatform(cleanedUrl, rawSummaryText, imageUris.isNotEmpty())
+        val savedPaths = saveImages(itemId, imageUris)
 
         val placeholderTitle = when {
             userGuidance.isNotBlank() -> userGuidance.take(48)
             platform == "YOUTUBE" -> "YouTube Short · Researching..."
             platform == "INSTAGRAM" -> "Instagram Reel · Researching..."
-            savedScreenshotPath != null -> "Screenshot · Reading text..."
+            savedPaths.size > 1 -> "Screenshots · Reading text..."
+            savedPaths.isNotEmpty() -> "Screenshot · Reading text..."
             else -> "Saved Resource · Researching..."
         }
 
@@ -76,7 +82,7 @@ class VaultRepository(
             sourcePlatform = platform,
             rawSummaryText = rawSummaryText.trim(),
             userGuidance = userGuidance.trim(),
-            localScreenshotPath = savedScreenshotPath,
+            localScreenshotPath = savedPaths.toImagePathColumn(),
             title = placeholderTitle,
             summary = rawSummaryText.trim().take(120),
             primaryUrl = cleanedUrl,
@@ -92,15 +98,22 @@ class VaultRepository(
         itemId: String,
         newGuidance: String,
         newSummary: String,
-        newScreenshotUri: Uri?
+        newImageUris: List<Uri>
     ) {
         val current = dao.getItemById(itemId)?.item ?: return
-        val savedPath = newScreenshotUri?.let { saveCompressedScreenshot(itemId, it) } ?: current.localScreenshotPath
+        // New pictures replace the old ones; with none picked, the old ones stay.
+        val newPaths = if (newImageUris.isNotEmpty()) saveImages(itemId, newImageUris) else emptyList()
+        val savedColumn = if (newPaths.isNotEmpty()) {
+            deleteImageFiles(current.imagePaths)
+            newPaths.toImagePathColumn()
+        } else {
+            current.localScreenshotPath
+        }
         dao.upsertItem(
             current.copy(
                 userGuidance = newGuidance.trim(),
                 rawSummaryText = newSummary.trim(),
-                localScreenshotPath = savedPath,
+                localScreenshotPath = savedColumn,
                 status = ItemStatus.PENDING,
                 errorMessage = "",
                 updatedAt = System.currentTimeMillis()
@@ -139,8 +152,17 @@ class VaultRepository(
     suspend fun updateStatus(id: String, status: String, errorMessage: String = "") = dao.updateStatus(id, status, errorMessage)
     suspend fun replaceItemAndLinks(item: VaultItemEntity, links: List<ResolvedLinkEntity>) = dao.replaceItemAndLinks(item, links)
     suspend fun togglePin(id: String, currentPinned: Boolean) = dao.setPinned(id, !currentPinned)
-    suspend fun deleteItem(id: String) = dao.deleteById(id)
-    suspend fun clearAll() = dao.deleteAll()
+    suspend fun deleteItem(id: String) {
+        dao.getItemById(id)?.item?.let { deleteImageFiles(it.imagePaths) }
+        dao.deleteById(id)
+    }
+
+    suspend fun clearAll() {
+        withContext(Dispatchers.IO) {
+            File(context.filesDir, "screenshots").listFiles()?.forEach { runCatching { it.delete() } }
+        }
+        dao.deleteAll()
+    }
 
     suspend fun updateTags(id: String, tags: List<String>) {
         val existing = dao.getItemById(id)?.item ?: return
@@ -165,24 +187,56 @@ class VaultRepository(
         }
     }
 
-    private suspend fun saveCompressedScreenshot(itemId: String, uri: Uri): String? = withContext(Dispatchers.IO) {
-        runCatching {
-            val dir = File(context.filesDir, "screenshots").apply { mkdirs() }
-            val outFile = File(dir, "$itemId.jpg")
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                val bmp = BitmapFactory.decodeStream(input) ?: return@runCatching null
-                val maxDim = 1080
-                val scale = minOf(1f, maxDim.toFloat() / maxOf(bmp.width, bmp.height).toFloat())
-                val resized = if (scale < 1f) {
-                    Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
-                } else bmp
-                FileOutputStream(outFile).use { fos ->
-                    resized.compress(Bitmap.CompressFormat.JPEG, 78, fos)
-                }
-            }
-            outFile.absolutePath
-        }.getOrNull()
+    /** Shrinks and stores up to [MAX_SAVE_IMAGES] pictures; returns the files that were written, in order. */
+    private suspend fun saveImages(itemId: String, uris: List<Uri>): List<String> = withContext(Dispatchers.IO) {
+        val dir = File(context.filesDir, "screenshots").apply { mkdirs() }
+        val stamp = System.currentTimeMillis()
+        uris.take(MAX_SAVE_IMAGES).mapIndexedNotNull { index, uri ->
+            compressImage(uri, File(dir, "$itemId-$stamp-$index.jpg"))
+        }
     }
+
+    private suspend fun deleteImageFiles(paths: List<String>) = withContext(Dispatchers.IO) {
+        paths.forEach { runCatching { File(it).delete() } }
+    }
+
+    private fun compressImage(uri: Uri, outFile: File): String? = runCatching {
+        val maxDim = 1080
+        // First only read the size, so a huge screenshot is never loaded at full size.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxDim) sample *= 2
+
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: return@runCatching null
+
+        // Camera photos carry their rotation in a tag, so turn them upright before storing.
+        val rotation = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                when (ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        }.getOrDefault(0f)
+
+        val scale = minOf(1f, maxDim.toFloat() / maxOf(decoded.width, decoded.height).toFloat())
+        val matrix = Matrix().apply {
+            if (scale < 1f) postScale(scale, scale)
+            if (rotation != 0f) postRotate(rotation)
+        }
+        val finished = if (scale < 1f || rotation != 0f) {
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        } else decoded
+
+        FileOutputStream(outFile).use { fos -> finished.compress(Bitmap.CompressFormat.JPEG, 78, fos) }
+        outFile.absolutePath
+    }.getOrNull()
 
     companion object {
         fun extractFirstUrl(text: String): String {

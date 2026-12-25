@@ -68,6 +68,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.secondmind.app.ui.components.navBarBottom
 import com.secondmind.app.data.local.ItemStatus
+import com.secondmind.app.data.local.MAX_SAVE_IMAGES
+import com.secondmind.app.data.local.existingImageFiles
+import com.secondmind.app.ui.components.ImageGalleryRow
+import com.secondmind.app.ui.components.ImagePreviewDialog
 import coil.compose.AsyncImage
 import com.secondmind.app.data.local.VaultItemWithLinks
 import com.secondmind.app.ui.components.CategoryPillBadge
@@ -82,7 +86,7 @@ fun CardDetailScreen(
     onBack: () -> Unit,
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
-    onReResearch: (newGuidance: String, newSummary: String, newScreenshot: Uri?) -> Unit,
+    onReResearch: (newGuidance: String, newSummary: String, newImages: List<Uri>) -> Unit,
     onRetry: () -> Unit
 ) {
     val colors = LocalVaultColors.current
@@ -92,10 +96,12 @@ fun CardDetailScreen(
     var showEnrichDialog by remember { mutableStateOf(false) }
     var editGuidance by remember(item.userGuidance) { mutableStateOf(item.userGuidance) }
     var editSummary by remember(item.rawSummaryText) { mutableStateOf(item.rawSummaryText) }
-    var newScreenshotUri by remember { mutableStateOf<Uri?>(null) }
+    var newImageUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var previewIndex by remember { mutableStateOf<Int?>(null) }
+    val galleryFiles = remember(item.localScreenshotPath) { item.existingImageFiles }
 
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) newScreenshotUri = uri
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_SAVE_IMAGES)) { uris ->
+        if (uris.isNotEmpty()) newImageUris = uris.take(MAX_SAVE_IMAGES)
     }
 
     Box(modifier = Modifier.fillMaxSize().background(colors.canvas).statusBarsPadding()) {
@@ -398,16 +404,8 @@ fun CardDetailScreen(
                             }
                         }
 
-                        if (!item.localScreenshotPath.isNullOrBlank() && File(item.localScreenshotPath).exists()) {
-                            AsyncImage(
-                                model = File(item.localScreenshotPath),
-                                contentDescription = "Attached Screenshot",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(190.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                            )
+                        if (galleryFiles.isNotEmpty()) {
+                            ImageGalleryRow(files = galleryFiles, onOpen = { previewIndex = it })
                         }
 
                         if (item.rawSummaryText.isNotBlank()) {
@@ -469,6 +467,10 @@ fun CardDetailScreen(
         }
     }
 
+    previewIndex?.let { start ->
+        ImagePreviewDialog(models = galleryFiles, startIndex = start, onDismiss = { previewIndex = null })
+    }
+
     if (showEnrichDialog) {
         AlertDialog(
             onDismissRequest = { showEnrichDialog = false },
@@ -517,7 +519,7 @@ fun CardDetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            if (newScreenshotUri != null) "Screenshot Attached ✓" else "Attach / Replace Screenshot",
+                            if (newImageUris.isNotEmpty()) "${newImageUris.size} new picture(s) ✓" else "Replace pictures (up to $MAX_SAVE_IMAGES)",
                             color = colors.aiText,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold
@@ -528,7 +530,7 @@ fun CardDetailScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showEnrichDialog = false
-                    onReResearch(editGuidance, editSummary, newScreenshotUri)
+                    onReResearch(editGuidance, editSummary, newImageUris)
                 }) {
                     Text("Run Gemini", color = colors.pop, fontWeight = FontWeight.Bold)
                 }

@@ -39,12 +39,7 @@ class ShareReceiverActivity : ComponentActivity() {
 
         val app = application as SecondMindApp
         val sharedText = intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-        val sharedImage: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent?.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent?.getParcelableExtra(Intent.EXTRA_STREAM)
-        }
+        val sharedImages: List<Uri> = readSharedImages(intent)
 
         setContent {
             val settings by app.container.preferences.settings.collectAsState()
@@ -89,7 +84,7 @@ class ShareReceiverActivity : ComponentActivity() {
                         ) {
                             CompoundCaptureSheet(
                                 initialUrlOrText = sharedText,
-                                initialImageUri = sharedImage,
+                                initialImageUris = sharedImages,
                                 isShareOverlay = true,
                                 enableYoutubeAutoCountdown = settings.autoSaveCountdown,
                                 onDismiss = { dismiss() },
@@ -111,4 +106,22 @@ class ShareReceiverActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/** The pictures in a share: one (SEND) or several (SEND_MULTIPLE), at most five. */
+private fun readSharedImages(intent: Intent?): List<Uri> {
+    if (intent == null) return emptyList()
+    val found = mutableListOf<Uri>()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { found.add(it) }
+        intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { found.addAll(it) }
+    } else {
+        @Suppress("DEPRECATION")
+        val single = intent.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? Uri
+        @Suppress("DEPRECATION")
+        val many = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+        single?.let { found.add(it) }
+        many?.let { found.addAll(it) }
+    }
+    return found.distinct().take(com.secondmind.app.data.local.MAX_SAVE_IMAGES)
 }

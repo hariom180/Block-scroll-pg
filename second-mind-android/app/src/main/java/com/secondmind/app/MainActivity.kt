@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.secondmind.app.data.local.LayoutPreference
 import com.secondmind.app.data.local.ThemePreference
+import com.secondmind.app.data.screenshot.ScreenshotWatcher
 import com.secondmind.app.share.CompoundCaptureSheet
 import com.secondmind.app.ui.components.BottomNavBar
 import com.secondmind.app.ui.detail.CardDetailScreen

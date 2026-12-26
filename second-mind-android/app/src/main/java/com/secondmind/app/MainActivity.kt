@@ -264,6 +264,8 @@ class MainActivity : ComponentActivity() {
                                         onTestApiKey = { key, model -> gemini.testApiKey(key, model) },
                                         onSelectModel = { prefs.setGeminiModel(it) },
                                         onSetCustomModel = { prefs.setCustomModel(it) },
+                                        onToggleReelAudio = { prefs.setReelAudio(it) },
+                                        onUpdateYtDlp = { app.container.audioFetcher.update() },
                                         onSaveTavily = { prefs.setTavilyApiKey(it) },
                                         onTestTavily = { key -> app.container.tavily.test(key) },
                                         onSaveBackup = { id, token -> prefs.setBackupAi(id, token) },

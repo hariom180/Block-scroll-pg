@@ -13,11 +13,16 @@ android {
         applicationId = "com.secondmind.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.0.11-mvp"
+        versionCode = 13
+        versionName = "1.0.12-mvp"
 
         vectorDrawables {
             useSupportLibrary = true
+        }
+
+        // yt-dlp ships Python and ffmpeg for each phone type. Almost every phone is arm64; 32-bit ARM covers old ones.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
@@ -47,6 +52,14 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += listOf(
+                "META-INF/DEPENDENCIES", "META-INF/LICENSE", "META-INF/LICENSE.txt",
+                "META-INF/NOTICE", "META-INF/NOTICE.txt"
+            )
+        }
+        // yt-dlp's Python and ffmpeg are zips named .so that the library unpacks from the installed libs folder.
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 }
@@ -78,6 +91,10 @@ dependencies {
     // Networking & Local Image Loading
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    // yt-dlp on the phone: gets only the sound of Instagram / TikTok / Facebook / X videos for Gemini to listen to.
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

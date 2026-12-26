@@ -116,6 +116,8 @@ fun SettingsScreen(
     onTestApiKey: suspend (String, String) -> Result<String>,
     onSelectModel: (String) -> Unit,
     onSetCustomModel: (String) -> Unit,
+    onToggleReelAudio: (Boolean) -> Unit,
+    onUpdateYtDlp: suspend () -> Result<String>,
     onSaveTavily: (String) -> Unit,
     onTestTavily: suspend (String) -> Result<String>,
     onSaveBackup: (String, String) -> Unit,
@@ -160,6 +162,8 @@ fun SettingsScreen(
                 settings = settings,
                 onSelectModel = onSelectModel,
                 onSetCustomModel = onSetCustomModel,
+                onToggleReelAudio = onToggleReelAudio,
+                onUpdateYtDlp = onUpdateYtDlp,
                 onSelectAskLimit = onSelectAskLimit,
                 savesWithoutSearchWords = savesWithoutSearchWords,
                 onImproveSearch = onImproveSearch,
@@ -616,7 +620,7 @@ private fun SettingsMainPage(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Snag · v1.0.11 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.12 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
             }
         }
     }
@@ -627,6 +631,8 @@ private fun AdvancedSettingsPage(
     settings: UserSettings,
     onSelectModel: (String) -> Unit,
     onSetCustomModel: (String) -> Unit,
+    onToggleReelAudio: (Boolean) -> Unit,
+    onUpdateYtDlp: suspend () -> Result<String>,
     onSelectAskLimit: (Int) -> Unit,
     savesWithoutSearchWords: Int,
     onImproveSearch: suspend ((Int, Int) -> Unit) -> SearchImprover.Outcome,
@@ -701,6 +707,7 @@ private fun AdvancedSettingsPage(
         }
 
         item { ImproveSearchCard(missing = savesWithoutSearchWords, onImprove = onImproveSearch) }
+        item { ReelAudioCard(enabled = settings.reelAudio, onToggle = onToggleReelAudio, onUpdate = onUpdateYtDlp) }
 
         // What Snag used today (Google offers no "quota left" call, so this is counted here)
         item { UsageCard(usage = usage) }

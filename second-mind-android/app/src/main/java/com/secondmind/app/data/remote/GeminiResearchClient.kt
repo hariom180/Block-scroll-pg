@@ -2,6 +2,7 @@ package com.secondmind.app.data.remote
 
 import android.util.Base64
 import com.secondmind.app.data.local.ResolvedLinkEntity
+import com.secondmind.app.data.media.AudioClip
 import com.secondmind.app.data.local.VaultCategories
 import com.secondmind.app.data.local.MAX_SAVE_IMAGES
 import com.secondmind.app.data.local.VaultItemEntity
@@ -220,7 +221,20 @@ STRICT RULES:
         throw last ?: GeminiException(0, "Gemini could not be reached.")
     }
 
-    fun enrichItem(item: VaultItemEntity, apiKey: String, model: String): EnrichedResult {
+    /**
+     * [audio] is the sound of a reel, when there is one. If Gemini refuses the sound (a format it does not take),
+     * the same research runs once more without it, so a save never fails only because of the audio.
+     */
+    fun enrichItem(item: VaultItemEntity, apiKey: String, model: String, audio: AudioClip? = null): EnrichedResult {
+        if (audio == null) return enrichOnce(item, apiKey, model, null)
+        return try {
+            enrichOnce(item, apiKey, model, audio)
+        } catch (e: GeminiException) {
+            if (e.code == 400 && !e.badKey) enrichOnce(item, apiKey, model, null) else throw e
+        }
+    }
+
+    private fun enrichOnce(item: VaultItemEntity, apiKey: String, model: String, audio: AudioClip?): EnrichedResult {
         // Native YouTube video understanding (public videos and Shorts)
         val isYoutube = item.sourcePlatform == "YOUTUBE" &&
             (item.sourceUrl.contains("youtube.com", true) || item.sourceUrl.contains("youtu.be", true))
@@ -240,6 +254,13 @@ STRICT RULES:
             otherParts.add(JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", b64)))
         }
 
+        // The sound of a reel, downloaded on the phone: Gemini listens to it like a voice note.
+        if (audio != null) {
+            otherParts.add(
+                JSONObject().put("inline_data", JSONObject().put("mime_type", audio.mimeType).put("data", audio.base64()))
+            )
+        }
+
         // Web page snippet fetch (best-effort for non-social web URLs)
         var fetchedWebMeta = ""
         if (item.sourcePlatform == "WEB" && item.sourceUrl.startsWith("http")) {
@@ -254,6 +275,7 @@ STRICT RULES:
             appendLine("Analyze this saved item and return the strict JSON Smart Action Card:")
             if (item.sourceUrl.isNotBlank()) appendLine("- Source Platform: ${item.sourcePlatform}\n- Source URL: ${item.sourceUrl}")
             if (pictures.size > 1) appendLine("- ${pictures.size} screenshots are attached above: read all of them and combine what they show.")
+            if (audio != null) appendLine("- The sound of the video is attached above as audio. Listen to it and use the tools, apps, songs, places or ideas that are said or named in it. Names you hear can be misspelt, so check them against the page or search results. If there is no speech, say nothing about it and rely on the other details.")
             if (item.userGuidance.isNotBlank()) appendLine("- HIGHEST PRIORITY USER VOICE GUIDANCE (speech-to-text, names may be misspelt, so check them against the video title): ${item.userGuidance}")
             if (youtubeMeta.isNotBlank()) appendLine("- Official YouTube details (spell names exactly like this):\n$youtubeMeta")
             if (item.rawSummaryText.isNotBlank()) appendLine("- Pasted Summary / Meta AI Summary / Note:\n${item.rawSummaryText}")

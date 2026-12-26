@@ -3,6 +3,8 @@ package com.secondmind.app
 import android.app.Application
 import com.secondmind.app.data.local.AppDatabase
 import com.secondmind.app.data.local.AppPreferences
+import com.secondmind.app.data.media.AudioFetcher
+import com.secondmind.app.data.media.YtDlpAudioFetcher
 import com.secondmind.app.data.remote.BackupAiClient
 import com.secondmind.app.data.remote.GeminiResearchClient
 import com.secondmind.app.data.remote.TavilyClient
@@ -20,6 +22,7 @@ class AppContainer(app: Application) {
         onUsage = preferences::recordUsage,
         searchBlocked = preferences::isSearchBlocked
     )
+    val audioFetcher: AudioFetcher = YtDlpAudioFetcher(app, onLog = preferences::addAiLog)
     val tavily: TavilyClient = TavilyClient(onLog = preferences::addAiLog)
     val backupAi: BackupAiClient = BackupAiClient(
         settings = { preferences.settings.value },

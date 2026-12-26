@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Shield
@@ -390,5 +391,66 @@ fun CustomModelRow(current: String, onSet: (String) -> Unit) {
             lineHeight = 16.sp
         )
         KeyLinkRow("See Google's model list", KeyLinks.GEMINI_MODELS)
+    }
+}
+
+/** Reels: Snag gets only the sound on the phone (yt-dlp) and Gemini listens, so a link alone is enough. */
+@Composable
+fun ReelAudioCard(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onUpdate: suspend () -> Result<String>
+) {
+    val colors = LocalVaultColors.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf<String?>(null) }
+    var updating by remember { mutableStateOf(false) }
+
+    CardShell {
+        CardHeader(
+            icon = Icons.Rounded.Headphones,
+            title = "Reel sound (yt-dlp)",
+            subtitle = "A reel link alone is enough: Gemini listens to what it says.",
+            linked = enabled
+        )
+        ToggleLine(
+            title = "Listen to reels",
+            description = "For Instagram, TikTok, Facebook and X links, Snag gets only the sound (about 1 MB a minute) on your phone. It is deleted right after, and videos over 5 minutes are skipped. YouTube links do not need this.",
+            checked = enabled,
+            onCheckedChange = onToggle
+        )
+        Box(
+            modifier = Modifier
+                .bounceClick(0.95f, enabled = !updating) {
+                    updating = true
+                    status = "Updating..."
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) { onUpdate() }
+                        updating = false
+                        status = res.fold({ "✓ $it" }, { "✗ ${it.message ?: "Failed"}" })
+                    }
+                }
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(999.dp))
+                .background(colors.elev)
+                .border(1.dp, colors.border, RoundedCornerShape(999.dp))
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                if (updating) "Updating..." else "Update yt-dlp",
+                color = colors.text,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        StatusText(status)
+        Text(
+            "Instagram changes often. If reels stop being heard, tap Update. Some posts ask for a login and cannot be heard; then Snag asks for a screenshot or a voice note instead.",
+            color = colors.text2,
+            fontSize = 12.sp,
+            lineHeight = 16.sp
+        )
+        PrivacyLine("The sound goes to Gemini like any other save. Free Gemini content may be used by Google to improve its products.")
     }
 }

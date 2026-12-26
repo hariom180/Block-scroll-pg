@@ -10,6 +10,9 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.secondmind.app.SecondMindApp
 import com.secondmind.app.data.local.ItemStatus
+import com.secondmind.app.data.media.AudioClip
+import com.secondmind.app.data.media.AudioFetchResult
+import com.secondmind.app.data.media.ReelSites
 
 class EnrichItemWorker(
     appContext: Context,
@@ -31,7 +34,10 @@ class EnrichItemWorker(
             existing.userGuidance.isBlank() &&
             existing.localScreenshotPath.isNullOrBlank()
 
-        if (isBareInstagram) {
+        // A reel link alone used to stop here. Now Snag can listen to it (yt-dlp), so it only stops if that fails.
+        val wantsAudio = prefs.settings.value.reelAudio && ReelSites.wantsAudio(existing.sourcePlatform, existing.sourceUrl)
+
+        if (isBareInstagram && !wantsAudio) {
             app.container.preferences.addAiLog(
                 AiLogEntry(
                     System.currentTimeMillis(), prefs.settings.value.geminiModel, -1, 0,
@@ -72,8 +78,35 @@ class EnrichItemWorker(
 
         repo.updateStatus(itemId, ItemStatus.RESEARCHING)
 
+        // The sound of the video, got on the phone. Missing sound never fails a save by itself.
+        var audio: AudioClip? = null
+        var heardNothing = ""
+        if (wantsAudio) {
+            when (val got = withContext(Dispatchers.IO) { app.container.audioFetcher.fetch(existing.id, existing.sourceUrl) }) {
+                is AudioFetchResult.Heard -> audio = got.clip
+                is AudioFetchResult.Missed -> heardNothing = got.reason
+            }
+        }
+        if (isBareInstagram && audio == null) {
+            repo.updateItem(
+                existing.copy(
+                    title = "Instagram Reel Saved",
+                    summary = "$heardNothing Add a Screenshot, Voice Note, or Meta AI Summary so Gemini can find the exact direct link.".trim(),
+                    status = ItemStatus.NEEDS_CONTEXT,
+                    primaryUrl = existing.sourceUrl,
+                    primaryCtaLabel = "Watch Reel",
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+            return Result.success()
+        }
+
         return try {
-            val researched = withContext(Dispatchers.IO) { gemini.enrichItem(existing, apiKey, model) }
+            val researched = try {
+                withContext(Dispatchers.IO) { gemini.enrichItem(existing, apiKey, model, audio) }
+            } finally {
+                audio?.delete()
+            }
             // Real links: Gemini named the things, a web search supplies the addresses. Never blocks the save.
             val enriched = withContext(Dispatchers.IO) {
                 runCatching { app.container.linkFinder.improve(researched) }.getOrDefault(researched)

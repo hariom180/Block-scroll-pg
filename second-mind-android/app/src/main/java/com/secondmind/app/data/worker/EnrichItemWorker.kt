@@ -73,7 +73,11 @@ class EnrichItemWorker(
         repo.updateStatus(itemId, ItemStatus.RESEARCHING)
 
         return try {
-            val enriched = withContext(Dispatchers.IO) { gemini.enrichItem(existing, apiKey, model) }
+            val researched = withContext(Dispatchers.IO) { gemini.enrichItem(existing, apiKey, model) }
+            // Real links: Gemini named the things, a web search supplies the addresses. Never blocks the save.
+            val enriched = withContext(Dispatchers.IO) {
+                runCatching { app.container.linkFinder.improve(researched) }.getOrDefault(researched)
+            }
             repo.replaceItemAndLinks(
                 item = existing.copy(
                     title = enriched.title,

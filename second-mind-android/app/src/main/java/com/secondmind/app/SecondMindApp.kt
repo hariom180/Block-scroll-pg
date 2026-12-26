@@ -3,7 +3,10 @@ package com.secondmind.app
 import android.app.Application
 import com.secondmind.app.data.local.AppDatabase
 import com.secondmind.app.data.local.AppPreferences
+import com.secondmind.app.data.remote.BackupAiClient
 import com.secondmind.app.data.remote.GeminiResearchClient
+import com.secondmind.app.data.remote.TavilyClient
+import com.secondmind.app.data.search.LinkFinder
 import com.secondmind.app.data.search.AiSearchEngine
 import com.secondmind.app.data.search.SearchImprover
 import com.secondmind.app.data.repository.VaultRepository
@@ -17,15 +20,23 @@ class AppContainer(app: Application) {
         onUsage = preferences::recordUsage,
         searchBlocked = preferences::isSearchBlocked
     )
+    val tavily: TavilyClient = TavilyClient(onLog = preferences::addAiLog)
+    val backupAi: BackupAiClient = BackupAiClient(
+        settings = { preferences.settings.value },
+        onLog = preferences::addAiLog
+    )
+    val linkFinder: LinkFinder = LinkFinder(tavily) { preferences.settings.value }
     val aiSearch: AiSearchEngine = AiSearchEngine(
         client = geminiClient,
         settings = { preferences.settings.value },
-        asksToday = { preferences.usage.value.asksToday() }
+        asksToday = { preferences.usage.value.asksToday() },
+        backup = backupAi
     )
     val searchImprover: SearchImprover = SearchImprover(
         client = geminiClient,
         dao = database.vaultDao(),
-        settings = { preferences.settings.value }
+        settings = { preferences.settings.value },
+        backup = backupAi
     )
     val repository: VaultRepository = VaultRepository(app, database.vaultDao(), preferences)
 }

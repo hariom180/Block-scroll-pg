@@ -35,7 +35,7 @@ class SearchImproverTest {
             Unit
         } as VaultDao
         val client = GeminiResearchClient(server.url("/v1beta").toString(), {})
-        improver = SearchImprover(client, dao) { settings }
+        improver = SearchImprover(client, dao, settings = { settings })
     }
 
     @After

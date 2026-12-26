@@ -115,6 +115,12 @@ fun SettingsScreen(
     onSaveApiKey: (String) -> Unit,
     onTestApiKey: suspend (String, String) -> Result<String>,
     onSelectModel: (String) -> Unit,
+    onSetCustomModel: (String) -> Unit,
+    onSaveTavily: (String) -> Unit,
+    onTestTavily: suspend (String) -> Result<String>,
+    onSaveBackup: (String, String) -> Unit,
+    onTestBackup: suspend (String, String) -> Result<String>,
+    onToggleBackupFirst: (Boolean) -> Unit,
     onSelectTheme: (ThemePreference) -> Unit,
     onSelectLayout: (LayoutPreference) -> Unit,
     onSelectAskLimit: (Int) -> Unit,
@@ -153,6 +159,7 @@ fun SettingsScreen(
             AdvancedSettingsPage(
                 settings = settings,
                 onSelectModel = onSelectModel,
+                onSetCustomModel = onSetCustomModel,
                 onSelectAskLimit = onSelectAskLimit,
                 savesWithoutSearchWords = savesWithoutSearchWords,
                 onImproveSearch = onImproveSearch,
@@ -165,6 +172,11 @@ fun SettingsScreen(
                 settings = settings,
                 onSaveApiKey = onSaveApiKey,
                 onTestApiKey = onTestApiKey,
+                onSaveTavily = onSaveTavily,
+                onTestTavily = onTestTavily,
+                onSaveBackup = onSaveBackup,
+                onTestBackup = onTestBackup,
+                onToggleBackupFirst = onToggleBackupFirst,
                 onSelectTheme = onSelectTheme,
                 onSelectLayout = onSelectLayout,
                 onToggleAutoSave = onToggleAutoSave,
@@ -183,6 +195,11 @@ private fun SettingsMainPage(
     settings: UserSettings,
     onSaveApiKey: (String) -> Unit,
     onTestApiKey: suspend (String, String) -> Result<String>,
+    onSaveTavily: (String) -> Unit,
+    onTestTavily: suspend (String) -> Result<String>,
+    onSaveBackup: (String, String) -> Unit,
+    onTestBackup: suspend (String, String) -> Result<String>,
+    onToggleBackupFirst: (Boolean) -> Unit,
     onSelectTheme: (ThemePreference) -> Unit,
     onSelectLayout: (LayoutPreference) -> Unit,
     onToggleAutoSave: (Boolean) -> Unit,
@@ -403,7 +420,7 @@ private fun SettingsMainPage(
 
                 Row(
                     modifier = Modifier
-                        .bounceClick(0.98f) { openExternalUrl(context, "https://aistudio.google.com/apikey") }
+                        .bounceClick(0.98f) { openExternalUrl(context, KeyLinks.GEMINI) }
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(colors.ai.copy(alpha = 0.12f))
@@ -420,6 +437,17 @@ private fun SettingsMainPage(
                     Text("100% Local MVP · Key stays only on your phone", color = colors.text2, fontSize = 12.sp)
                 }
             }
+        }
+
+        // Real links and a backup AI, both optional, each with its own free key.
+        item { TavilyCard(settings = settings, onSave = onSaveTavily, onTest = onTestTavily) }
+        item {
+            BackupAiCard(
+                settings = settings,
+                onSave = onSaveBackup,
+                onTest = onTestBackup,
+                onToggleFirst = onToggleBackupFirst
+            )
         }
 
         // 2. Preferences Card (Exact match of 10-settings/dark.png)
@@ -588,7 +616,7 @@ private fun SettingsMainPage(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Snag · v1.0.10 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.11 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
             }
         }
     }
@@ -598,6 +626,7 @@ private fun SettingsMainPage(
 private fun AdvancedSettingsPage(
     settings: UserSettings,
     onSelectModel: (String) -> Unit,
+    onSetCustomModel: (String) -> Unit,
     onSelectAskLimit: (Int) -> Unit,
     savesWithoutSearchWords: Int,
     onImproveSearch: suspend ((Int, Int) -> Unit) -> SearchImprover.Outcome,
@@ -653,11 +682,13 @@ private fun AdvancedSettingsPage(
                     title = "Model",
                     options = listOf(
                         Choice(GeminiModels.FAST, "3.5 Flash-Lite", "Fast and light on your free limit. Recommended."),
-                        Choice(GeminiModels.SMART, "3.8 Flash", "Smarter answers, uses more of your free limit.")
+                        Choice(GeminiModels.SMART, "3.8 Flash", "Smarter answers, uses more of your free limit."),
+                        Choice(GeminiModels.NEWEST, "Helium (newest)", "Google's newest free model. Try it if answers feel weak.")
                     ),
                     selected = settings.geminiModel,
                     onSelect = onSelectModel
                 )
+                CustomModelRow(current = settings.customModel, onSet = onSetCustomModel)
                 SettingsDivider()
                 ChoiceRow(
                     title = "AI search limit",
@@ -921,7 +952,7 @@ private fun <T> ChoiceRow(
 
 /** An on/off setting: name, a line of explanation, and a switch at the end. */
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     title: String,
     description: String,
     checked: Boolean,
@@ -958,6 +989,7 @@ private fun SwitchRow(
 private fun modelLabel(model: String): String = when (model) {
     GeminiModels.FAST -> "3.5 Flash-Lite"
     GeminiModels.SMART -> "3.8 Flash"
+    GeminiModels.NEWEST -> "Helium"
     else -> model
 }
 

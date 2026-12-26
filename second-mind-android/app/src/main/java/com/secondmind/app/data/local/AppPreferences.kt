@@ -21,7 +21,16 @@ data class UserSettings(
     val screenshotPrompt: Boolean = false,
     val recentSearches: List<String> = emptyList(),
     /** Most AI-mode questions Snag will send to Gemini per day (a guard for the free quota). */
-    val aiAskLimit: Int = 20
+    val aiAskLimit: Int = 20,
+    /** Tavily web search key. Blank = no web search, links stay plain search links. */
+    val tavilyApiKey: String = "",
+    /** Cloudflare Workers AI account and token for the backup AI. */
+    val backupAccountId: String = "",
+    val backupApiToken: String = "",
+    /** Ask the backup AI before Gemini (keeps Gemini's free limit for videos and pictures). */
+    val backupFirst: Boolean = false,
+    /** A model name typed by hand. Blank = use the one picked in the list. [geminiModel] already holds the effective name. */
+    val customModel: String = ""
 )
 
 class AppPreferences(context: Context) {
@@ -38,7 +47,13 @@ class AppPreferences(context: Context) {
         return UserSettings(
             geminiApiKey = prefs.getString("gemini_api_key", "") ?: "",
             // Older builds saved 2.5 model names, which new keys can no longer use.
-            geminiModel = prefs.getString("gemini_model", null)?.takeIf { it in GeminiModels.supported } ?: GeminiModels.FAST,
+            geminiModel = prefs.getString("custom_model", "").orEmpty().takeIf { GeminiModels.isValidName(it) }
+                ?: prefs.getString("gemini_model", null)?.takeIf { it in GeminiModels.supported } ?: GeminiModels.FAST,
+            customModel = prefs.getString("custom_model", "").orEmpty().takeIf { GeminiModels.isValidName(it) }.orEmpty(),
+            tavilyApiKey = prefs.getString("tavily_api_key", "") ?: "",
+            backupAccountId = prefs.getString("backup_account_id", "") ?: "",
+            backupApiToken = prefs.getString("backup_api_token", "") ?: "",
+            backupFirst = prefs.getBoolean("backup_first", false),
             theme = runCatching { ThemePreference.valueOf(themeName) }.getOrDefault(ThemePreference.OLED_DARK),
             defaultLayout = runCatching { LayoutPreference.valueOf(layoutName) }.getOrDefault(LayoutPreference.RICH_LIST),
             autoSaveCountdown = prefs.getBoolean("auto_save_countdown", true),
@@ -56,11 +71,42 @@ class AppPreferences(context: Context) {
         if (changed) clearSearchBlock()
     }
 
+    /** Picking from the list also drops a hand-typed name. */
     fun setGeminiModel(model: String) {
         val changed = model != _settings.value.geminiModel
-        prefs.edit().putString("gemini_model", model).apply()
-        _settings.value = _settings.value.copy(geminiModel = model)
+        prefs.edit().putString("gemini_model", model).putString("custom_model", "").apply()
+        _settings.value = _settings.value.copy(geminiModel = model, customModel = "")
         if (changed) clearSearchBlock()
+    }
+
+    /** A model name typed by hand (Google adds models often). Blank goes back to the list's choice. */
+    fun setCustomModel(name: String) {
+        val cleaned = name.trim()
+        if (cleaned.isNotEmpty() && !GeminiModels.isValidName(cleaned)) return
+        val chosen = prefs.getString("gemini_model", null)?.takeIf { it in GeminiModels.supported } ?: GeminiModels.FAST
+        val effective = cleaned.ifEmpty { chosen }
+        val changed = effective != _settings.value.geminiModel
+        prefs.edit().putString("custom_model", cleaned).apply()
+        _settings.value = _settings.value.copy(geminiModel = effective, customModel = cleaned)
+        if (changed) clearSearchBlock()
+    }
+
+    fun setTavilyApiKey(key: String) {
+        val cleaned = key.trim()
+        prefs.edit().putString("tavily_api_key", cleaned).apply()
+        _settings.value = _settings.value.copy(tavilyApiKey = cleaned)
+    }
+
+    fun setBackupAi(accountId: String, token: String) {
+        val id = accountId.trim()
+        val t = token.trim()
+        prefs.edit().putString("backup_account_id", id).putString("backup_api_token", t).apply()
+        _settings.value = _settings.value.copy(backupAccountId = id, backupApiToken = t)
+    }
+
+    fun setBackupFirst(enabled: Boolean) {
+        prefs.edit().putBoolean("backup_first", enabled).apply()
+        _settings.value = _settings.value.copy(backupFirst = enabled)
     }
 
     fun setTheme(theme: ThemePreference) {

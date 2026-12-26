@@ -242,10 +242,16 @@ class MainActivity : ComponentActivity() {
                                         onOpenDetail = { openedCardId = it },
                                         onTogglePin = { id, pinned -> scope.launch { repo.togglePin(id, pinned) } },
                                         onOpenSettings = { selectedTab = 2 },
-                                        hasApiKey = settings.geminiApiKey.isNotBlank(),
+                                        hasApiKey = settings.geminiApiKey.isNotBlank() || (settings.backupAccountId.isNotBlank() && settings.backupApiToken.isNotBlank()),
                                         askLimit = settings.aiAskLimit,
                                         asksToday = usage.asksToday(),
                                         onAskAi = { question, fresh -> app.container.aiSearch.ask(question, items, fresh) },
+                                        hasTavilyKey = settings.tavilyApiKey.isNotBlank(),
+                                        onWebSearch = { q ->
+                                            runCatching {
+                                                app.container.tavily.search(prefs.settings.value.tavilyApiKey, q, maxResults = 5)
+                                            }
+                                        },
                                         request = searchRequest,
                                         onRequestConsumed = { searchRequest = null }
                                     )
@@ -257,6 +263,12 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onTestApiKey = { key, model -> gemini.testApiKey(key, model) },
                                         onSelectModel = { prefs.setGeminiModel(it) },
+                                        onSetCustomModel = { prefs.setCustomModel(it) },
+                                        onSaveTavily = { prefs.setTavilyApiKey(it) },
+                                        onTestTavily = { key -> app.container.tavily.test(key) },
+                                        onSaveBackup = { id, token -> prefs.setBackupAi(id, token) },
+                                        onTestBackup = { id, token -> app.container.backupAi.test(id, token) },
+                                        onToggleBackupFirst = { prefs.setBackupFirst(it) },
                                         onSelectTheme = { prefs.setTheme(it) },
                                         onSelectLayout = { prefs.setDefaultLayout(it) },
                                         onSelectAskLimit = { prefs.setAiAskLimit(it) },

@@ -2,6 +2,8 @@ package com.secondmind.app.data.search
 
 import com.secondmind.app.data.local.UserSettings
 import com.secondmind.app.data.local.VaultItemWithLinks
+import com.secondmind.app.data.remote.AskReply
+import com.secondmind.app.data.remote.BackupAiClient
 import com.secondmind.app.data.remote.GeminiResearchClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -19,7 +21,9 @@ data class AiAnswer(
     val total: Int,
     /** True when only a short index (title, category, tags) of everything was sent, because too few saves matched. */
     val indexMode: Boolean,
-    val fromCache: Boolean
+    val fromCache: Boolean,
+    /** Who answered: "Gemini" or "Backup AI". */
+    val provider: String = "Gemini"
 )
 
 class AiSearchException(val kind: Kind, message: String) : Exception(message) {
@@ -34,7 +38,9 @@ class AiSearchException(val kind: Kind, message: String) : Exception(message) {
 class AiSearchEngine(
     private val client: GeminiResearchClient,
     private val settings: () -> UserSettings,
-    private val asksToday: () -> Int
+    private val asksToday: () -> Int,
+    /** Answers when Gemini's free limit is used up or missing (and first, if the person asked for that). */
+    private val backup: BackupAiClient? = null
 ) {
     private val cache = object : LinkedHashMap<String, AiAnswer>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AiAnswer>?): Boolean = size > 24
@@ -45,7 +51,9 @@ class AiSearchEngine(
         val q = question.trim()
         if (q.length < 3) return fail(AiSearchException.Kind.TOO_SHORT, "Type a few more words so I can look it up.")
         val s = settings()
-        if (s.geminiApiKey.isBlank()) {
+        val hasGemini = s.geminiApiKey.isNotBlank()
+        val hasBackup = backup?.isConfigured() == true
+        if (!hasGemini && !hasBackup) {
             return fail(AiSearchException.Kind.NO_KEY, "Add your free Gemini key in Settings to use AI mode.")
         }
 
@@ -59,39 +67,51 @@ class AiSearchEngine(
         if (!fresh) synchronized(cache) { cache[key] }?.let { return Result.success(it.copy(fromCache = true, tokens = 0)) }
 
         val cap = s.aiAskLimit
-        if (asksToday() >= cap) {
-            return fail(
+        val capReached = hasGemini && asksToday() >= cap
+        val geminiUsable = hasGemini && !capReached
+        // Who is asked, in order. The backup never counts against today's Gemini questions.
+        val order: List<Boolean> = when { // true = Gemini, false = backup
+            geminiUsable && hasBackup -> if (s.backupFirst) listOf(false, true) else listOf(true, false)
+            geminiUsable -> listOf(true)
+            hasBackup -> listOf(false)
+            else -> return fail(
                 AiSearchException.Kind.DAILY_CAP,
                 "You have used today's $cap AI questions. Normal search is still free. You can change the limit in Settings."
             )
         }
 
-        return try {
-            // Not cancellable: once the tokens are spent, the answer must still be kept for the next ask.
-            val answer = withContext(Dispatchers.IO + NonCancellable) {
-                val lines = context.mapIndexed { n, w ->
-                    if (picked.indexMode) VaultRetriever.indexRecord(n + 1, w) else VaultRetriever.record(n + 1, w)
-                }
-                val reply = client.askVault(
-                    s.geminiApiKey, s.geminiModel, q, lines, total = picked.total, indexMode = picked.indexMode
-                )
-                val ids = reply.picked.mapNotNull { context.getOrNull(it - 1)?.item?.id }
-                AiAnswer(
-                    answer = reply.answer.ifBlank { "I could not find a clear match in the saves I looked at." },
-                    itemIds = ids,
-                    tokens = reply.tokens,
-                    considered = context.size,
-                    total = picked.total,
-                    indexMode = picked.indexMode,
-                    fromCache = false
-                ).also {
+        // Not cancellable: once the tokens are spent, the answer must still be kept for the next ask.
+        return withContext(Dispatchers.IO + NonCancellable) {
+            val lines = context.mapIndexed { n, w ->
+                if (picked.indexMode) VaultRetriever.indexRecord(n + 1, w) else VaultRetriever.record(n + 1, w)
+            }
+            var firstError: Exception? = null
+            for (useGemini in order) {
+                try {
+                    val reply: AskReply = if (useGemini) {
+                        client.askVault(s.geminiApiKey, s.geminiModel, q, lines, total = picked.total, indexMode = picked.indexMode)
+                    } else {
+                        backup!!.ask(lines, q, picked.total, picked.indexMode)
+                    }
+                    val ids = reply.picked.mapNotNull { context.getOrNull(it - 1)?.item?.id }
+                    val answer = AiAnswer(
+                        answer = reply.answer.ifBlank { "I could not find a clear match in the saves I looked at." },
+                        itemIds = ids,
+                        tokens = reply.tokens,
+                        considered = context.size,
+                        total = picked.total,
+                        indexMode = picked.indexMode,
+                        fromCache = false,
+                        provider = if (useGemini) "Gemini" else "Backup AI"
+                    )
                     // Only a real match is remembered. A "nothing found" answer is asked again next time.
-                    if (ids.isNotEmpty()) synchronized(cache) { cache[key] = it }
+                    if (ids.isNotEmpty()) synchronized(cache) { cache[key] = answer }
+                    return@withContext Result.success(answer)
+                } catch (e: Exception) {
+                    if (firstError == null) firstError = e
                 }
             }
-            Result.success(answer)
-        } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure<AiAnswer>(firstError ?: IllegalStateException("No AI answered."))
         }
     }
 

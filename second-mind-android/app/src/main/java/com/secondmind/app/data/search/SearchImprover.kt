@@ -5,6 +5,7 @@ import com.secondmind.app.data.local.UserSettings
 import com.secondmind.app.data.local.VaultCategories
 import com.secondmind.app.data.local.VaultDao
 import com.secondmind.app.data.local.VaultItemWithLinks
+import com.secondmind.app.data.remote.BackupAiClient
 import com.secondmind.app.data.remote.GeminiException
 import com.secondmind.app.data.remote.GeminiResearchClient
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +20,9 @@ import kotlinx.coroutines.withContext
 class SearchImprover(
     private val client: GeminiResearchClient,
     private val dao: VaultDao,
-    private val settings: () -> UserSettings
+    private val settings: () -> UserSettings,
+    /** Takes over when Gemini is out of free requests, or does the job when there is no Gemini key. */
+    private val backup: BackupAiClient? = null
 ) {
     data class Outcome(val updated: Int, val message: String)
 
@@ -34,7 +37,8 @@ class SearchImprover(
 
     suspend fun run(items: List<VaultItemWithLinks>, onProgress: (done: Int, total: Int) -> Unit): Outcome {
         val s = settings()
-        if (s.geminiApiKey.isBlank()) return Outcome(0, "Add your Gemini key in Settings first.")
+        val hasBackup = backup?.isConfigured() == true
+        if (s.geminiApiKey.isBlank() && !hasBackup) return Outcome(0, "Add your Gemini key in Settings first.")
         val todo = pending(items)
         if (todo.isEmpty()) return Outcome(0, "All your saves already have search words.")
 
@@ -44,13 +48,22 @@ class SearchImprover(
         for (batch in todo.chunked(BATCH)) {
             val lines = batch.mapIndexed { n, w -> line(n + 1, w) }
             val found = try {
-                withContext(Dispatchers.IO) { client.suggestAliases(s.geminiApiKey, s.geminiModel, lines) }
-            } catch (e: GeminiException) {
+                withContext(Dispatchers.IO) {
+                    if (s.geminiApiKey.isBlank()) {
+                        backup!!.suggestAliases(lines)
+                    } else {
+                        try {
+                            client.suggestAliases(s.geminiApiKey, s.geminiModel, lines)
+                        } catch (e: GeminiException) {
+                            // Gemini refused (often its free limit): the backup AI can write these words too.
+                            if (hasBackup) backup!!.suggestAliases(lines) else throw e
+                        }
+                    }
+                }
+            } catch (e: Exception) {
                 val more = todo.size - done
                 val why = e.message.orEmpty().take(140)
                 return Outcome(updated, "Stopped after $updated saves ($more left). $why")
-            } catch (e: Exception) {
-                return Outcome(updated, "Stopped after $updated saves. ${e.message.orEmpty().take(120)}")
             }
             // Saved even if the screen is closed meanwhile: the tokens are already spent.
             withContext(NonCancellable + Dispatchers.IO) {

@@ -150,6 +150,8 @@ fun SearchScreen(
     askLimit: Int,
     asksToday: Int,
     onAskAi: suspend (String, Boolean) -> Result<AiAnswer>,
+    hasTavilyKey: Boolean = false,
+    onWebSearch: suspend (String) -> Result<List<com.secondmind.app.data.remote.WebHit>> = { Result.success(emptyList()) },
     request: SearchRequest? = null,
     onRequestConsumed: () -> Unit = {}
 ) {
@@ -541,6 +543,16 @@ fun SearchScreen(
                                 onTogglePin = { onTogglePin(wrapper.item.id, wrapper.item.isPinned) },
                                 onOpenSettings = onOpenSettings
                             )
+                        }
+                        if (resultQuery.isNotBlank()) {
+                            item(key = "web-search") {
+                                WebSearchSection(
+                                    query = resultQuery,
+                                    hasKey = hasTavilyKey,
+                                    onSearch = onWebSearch,
+                                    onOpenSettings = onOpenSettings
+                                )
+                            }
                         }
                     }
 
@@ -1036,7 +1048,7 @@ private fun AiPane(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    "AI mode needs your free Gemini key. Normal search works without it.",
+                                    "AI mode needs your free Gemini key, or the free backup AI. Normal search works without either.",
                                     color = colors.text,
                                     fontSize = 13.sp,
                                     lineHeight = 19.sp
@@ -1077,8 +1089,9 @@ private fun AiPane(
                                 }
                             }
                             val a = state.answer
+                            val viaBackup = a.provider != "Gemini"
                             Text(
-                                text = when {
+                                text = (if (viaBackup && !a.fromCache) "Answered by backup AI · " else "") + when {
                                     a.fromCache -> "Saved answer from earlier · no tokens used"
                                     a.indexMode && a.considered < a.total ->
                                         "Looked through ${a.considered} of ${a.total} saves (titles and tags) · about ${tokenLabel(a.tokens)} tokens"
@@ -1094,7 +1107,7 @@ private fun AiPane(
                             )
                             if (a.fromCache || a.itemIds.isEmpty()) {
                                 PillButton("Ask again", filled = false) { onAskAgain(state.question) }
-                                Text("Asks Gemini fresh and uses one of today's AI questions.", color = colors.text2, fontSize = 11.sp)
+                                Text("Asks the AI fresh and uses one of today's AI questions.", color = colors.text2, fontSize = 11.sp)
                             }
                         }
                     }

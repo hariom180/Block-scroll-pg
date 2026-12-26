@@ -43,7 +43,14 @@ data class AskReply(val answer: String, val picked: List<Int>, val tokens: Long)
 object GeminiModels {
     const val FAST = "gemini-3.5-flash-lite"
     const val SMART = "gemini-3.8-flash"
-    val supported = listOf(FAST, SMART)
+    /** Newest free Gemini model (launched 18 Dec 2026). */
+    const val NEWEST = "gemini-helium"
+    val supported = listOf(FAST, SMART, NEWEST)
+
+    private val NAME = Regex("^[a-z0-9][a-z0-9.\\-]{2,60}$")
+
+    /** A hand-typed model name must look like one, so a typo cannot reach the web address. */
+    fun isValidName(name: String): Boolean = NAME.matches(name.trim())
 }
 
 /** code is the HTTP status, or 0 when no response arrived. */
@@ -144,26 +151,6 @@ STRICT RULES:
     /** Models that answered "400" to a thinking setting; we stop sending it to them. */
     private val thinkingRefused = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    private val askSystemPrompt = """
-You search a person's own list of saved items (apps, tools, songs, places, notes).
-You are shown only the saves that looked closest on the phone, NOT the whole vault.
-Answer ONLY from the numbered list you are given, never from general knowledge.
-The question may be Hindi (Devanagari), Hinglish or English, while the saves are mostly English: match by meaning (एडिटिंग = editing, टूल = tool).
-Reply in the language and script the question was written in, in at most 3 short sentences.
-If none of the shown saves fits, say you did not find it among the saves you were shown. Never say the person has no such save, because you cannot see all of them.
-Reply as JSON only: {"answer":"...","items":[numbers of the saves that fit, at most 8]}
-""".trimIndent()
-
-    private val askIndexSystemPrompt = """
-You search a person's own saved items (apps, tools, songs, places, notes).
-You are given the COMPLETE index of their vault, one line per save: number|title|category|tags.
-Answer ONLY from this index, never from general knowledge.
-The question may be Hindi (Devanagari), Hinglish or English, while the saves are mostly English: match by meaning (एडिटिंग = editing, टूल = tool, सॉन्ग = song). Use the title, category and tags to decide.
-Reply in the language and script the question was written in, in at most 3 short sentences. Name the matching saves.
-If nothing in the index fits, say that no save looks like a match.
-Reply as JSON only: {"answer":"...","items":[numbers of the saves that fit, best first, at most 8]}
-""".trimIndent()
-
     /**
      * One cheap question about the person's saved items. [records] are the numbered lines the app already
      * chose on the phone: either the closest few saves in full, or ([indexMode]) a compact index of the whole
@@ -177,16 +164,7 @@ Reply as JSON only: {"answer":"...","items":[numbers of the saves that fit, best
         total: Int = records.size,
         indexMode: Boolean = false
     ): AskReply {
-        val prompt = buildString {
-            if (indexMode) {
-                appendLine("Index of ${records.size} saves (number|title|category|tags):")
-            } else {
-                appendLine("The ${records.size} closest of ${maxOf(total, records.size)} saves (number|title|category|tags|summary):")
-            }
-            records.forEach { appendLine(it) }
-            appendLine()
-            append("Question: ").append(question.trim())
-        }
+        val prompt = AskFormat.askUserText(records, question, total, indexMode)
         val parts = JSONArray().put(JSONObject().put("text", prompt))
         val level = if (model == GeminiModels.FAST) "minimal" else "low"
         val levels: List<String?> = if (model in thinkingRefused) listOf(null) else listOf(level, null)
@@ -195,10 +173,10 @@ Reply as JSON only: {"answer":"...","items":[numbers of the saves that fit, best
             try {
                 val reply = callGemini(
                     apiKey, model, parts, useGoogleSearch = false, purpose = if (indexMode) "Ask (index)" else "Ask",
-                    systemText = if (indexMode) askIndexSystemPrompt else askSystemPrompt,
+                    systemText = AskFormat.systemFor(indexMode),
                     maxOutputTokens = 700, thinkingLevel = thinking, isAsk = true
                 )
-                return parseAsk(reply.text, reply.tokens)
+                return AskFormat.parseAsk(reply.text, reply.tokens)
             } catch (e: GeminiException) {
                 // A 400 on the thinking setting costs no tokens; retry once without it.
                 if (thinking != null && e.code == 400 && !e.badKey) {
@@ -212,23 +190,13 @@ Reply as JSON only: {"answer":"...","items":[numbers of the saves that fit, best
         throw last ?: GeminiException(0, "Gemini could not be reached.")
     }
 
-    private val aliasSystemPrompt = """
-For each numbered save, write 4 to 8 extra search words a person might type to find it later.
-Mix Hindi in Devanagari (e.g. एडिटिंग, वीडियो एडिटर), Hinglish in Latin letters, and English synonyms.
-Single words or very short phrases only. Do not repeat the tags. Do not invent facts about the save.
-Reply as JSON only: {"items":[{"n":1,"aliases":["...","..."]}]}
-""".trimIndent()
-
     /**
      * Adds search words to saves that were made before aliases existed. [lines] are "number|title|category|tags|summary".
      * Returns number -> aliases. Cheap: no Google Search, minimal thinking.
      */
     fun suggestAliases(apiKey: String, model: String, lines: List<String>): Map<Int, List<String>> {
         if (lines.isEmpty()) return emptyMap()
-        val prompt = buildString {
-            appendLine("Saves (number|title|category|tags|summary):")
-            lines.forEach { appendLine(it) }
-        }
+        val prompt = AskFormat.aliasUserText(lines)
         val parts = JSONArray().put(JSONObject().put("text", prompt))
         val level = if (model == GeminiModels.FAST) "minimal" else "low"
         val levels: List<String?> = if (model in thinkingRefused) listOf(null) else listOf(level, null)
@@ -237,9 +205,9 @@ Reply as JSON only: {"items":[{"n":1,"aliases":["...","..."]}]}
             try {
                 val reply = callGemini(
                     apiKey, model, parts, useGoogleSearch = false, purpose = "Search words",
-                    systemText = aliasSystemPrompt, maxOutputTokens = 2500, thinkingLevel = thinking
+                    systemText = AskFormat.aliasPrompt, maxOutputTokens = 2500, thinkingLevel = thinking
                 )
-                return parseAliasReply(reply.text)
+                return AskFormat.parseAliasReply(reply.text)
             } catch (e: GeminiException) {
                 if (thinking != null && e.code == 400 && !e.badKey) {
                     thinkingRefused.add(model)
@@ -250,40 +218,6 @@ Reply as JSON only: {"items":[{"n":1,"aliases":["...","..."]}]}
             }
         }
         throw last ?: GeminiException(0, "Gemini could not be reached.")
-    }
-
-    private fun parseAliasReply(raw: String): Map<Int, List<String>> {
-        val cleaned = raw.removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
-        val start = cleaned.indexOf('{')
-        val end = cleaned.lastIndexOf('}')
-        val obj = if (start >= 0 && end > start) runCatching { JSONObject(cleaned.substring(start, end + 1)) }.getOrNull() else null
-        val items = obj?.optJSONArray("items") ?: return emptyMap()
-        val out = LinkedHashMap<Int, List<String>>()
-        for (i in 0 until items.length()) {
-            val o = items.optJSONObject(i) ?: continue
-            val n = o.optInt("n", -1)
-            if (n < 1) continue
-            val list = readAliases(o.optJSONArray("aliases"), emptyList())
-            if (list.isNotEmpty()) out[n] = list
-        }
-        return out
-    }
-
-    private fun parseAsk(raw: String, tokens: Long): AskReply {
-        val cleaned = raw.removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
-        val start = cleaned.indexOf('{')
-        val end = cleaned.lastIndexOf('}')
-        val obj = if (start >= 0 && end > start) runCatching { JSONObject(cleaned.substring(start, end + 1)) }.getOrNull() else null
-        if (obj == null) return AskReply(cleaned.take(600), emptyList(), tokens)
-        val picked = mutableListOf<Int>()
-        val arr = obj.optJSONArray("items")
-        if (arr != null) {
-            for (i in 0 until arr.length()) {
-                val n = arr.optInt(i, -1)
-                if (n >= 1 && n !in picked) picked.add(n)
-            }
-        }
-        return AskReply(obj.optString("answer", "").trim().take(600), picked.take(8), tokens)
     }
 
     fun enrichItem(item: VaultItemEntity, apiKey: String, model: String): EnrichedResult {
@@ -624,18 +558,7 @@ Reply as JSON only: {"items":[{"n":1,"aliases":["...","..."]}]}
         )
     }
 
-    /** Clean search words: trimmed, no commas or hashes, no repeats, not just the tags again, at most 8. */
-    private fun readAliases(arr: JSONArray?, tags: List<String>): List<String> {
-        if (arr == null) return emptyList()
-        val out = LinkedHashSet<String>()
-        val have = tags.map { it.lowercase(Locale.ROOT) }.toSet()
-        for (i in 0 until arr.length()) {
-            val a = arr.optString(i, "").trim().removePrefix("#").replace(",", " ").replace(Regex("""\s+"""), " ").take(40)
-            if (a.length >= 2 && a.lowercase(Locale.ROOT) !in have && out.none { it.equals(a, true) }) out.add(a)
-            if (out.size >= 8) break
-        }
-        return out.toList()
-    }
+    private fun readAliases(arr: JSONArray?, tags: List<String>): List<String> = AskFormat.readAliases(arr, tags)
 
     private fun sanitizeUrl(url: String): String {
         val trimmed = url.trim()

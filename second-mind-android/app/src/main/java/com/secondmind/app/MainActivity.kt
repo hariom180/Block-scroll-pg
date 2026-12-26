@@ -245,7 +245,7 @@ class MainActivity : ComponentActivity() {
                                         hasApiKey = settings.geminiApiKey.isNotBlank(),
                                         askLimit = settings.aiAskLimit,
                                         asksToday = usage.asksToday(),
-                                        onAskAi = { question -> app.container.aiSearch.ask(question, items) },
+                                        onAskAi = { question, fresh -> app.container.aiSearch.ask(question, items, fresh) },
                                         request = searchRequest,
                                         onRequestConsumed = { searchRequest = null }
                                     )
@@ -268,6 +268,8 @@ class MainActivity : ComponentActivity() {
                                         onExportJson = { repo.exportVaultJson(items) },
                                         onImportJson = { raw -> repo.importVaultJson(raw) },
                                         onClearAll = { scope.launch { repo.clearAll() } },
+                                        savesWithoutSearchWords = app.container.searchImprover.pending(items).size,
+                                        onImproveSearch = { progress -> app.container.searchImprover.run(items, progress) },
                                         aiLog = aiLog,
                                         usage = usage
                                     )

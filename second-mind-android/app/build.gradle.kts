@@ -13,8 +13,8 @@ android {
         applicationId = "com.secondmind.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0.9-mvp"
+        versionCode = 11
+        versionName = "1.0.10-mvp"
 
         vectorDrawables {
             useSupportLibrary = true

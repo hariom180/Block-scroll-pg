@@ -120,4 +120,18 @@ class VaultBackupTest {
     fun anEmptyBackupIsFineAndAddsNothing() {
         assertTrue(VaultBackup.parse("[]").isEmpty())
     }
+
+    @Test
+    fun searchWordsSurviveABackup() {
+        val withWords = item.copy(aliases = "एडिटिंग,video editor")
+        val raw = VaultBackup.toJson(listOf(VaultItemWithLinks(withWords)))
+        assertTrue(raw.contains("aliases"))
+        assertEquals(listOf("एडिटिंग", "video editor"), VaultBackup.parse(raw).single().item.aliasList())
+    }
+
+    @Test
+    fun aBackupMadeBeforeSearchWordsExistedStillImports() {
+        val got = VaultBackup.parse("""[{"id":"o","title":"Old","summary":"s"}]""").single().item
+        assertEquals("", got.aliases)
+    }
 }

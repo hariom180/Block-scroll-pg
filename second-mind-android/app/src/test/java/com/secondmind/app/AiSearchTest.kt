@@ -96,11 +96,64 @@ class AiSearchTest {
     }
 
     @Test
-    fun vagueQuestionsStillGetAFewNewestSaves() {
+    fun unrelatedSavesAreNeverUsedAsPadding() {
         val many = (1..20).map { save("s$it", "Item $it", "Note $it", "misc", updatedAt = it.toLong()) }
-        val ranked = VaultRetriever.rank(many, "zzzz qqqq")
-        assertTrue(ranked.isNotEmpty())
-        assertEquals("s20", ranked.first().item.id)
+        assertTrue(VaultRetriever.rank(many, "zzzz qqqq").isEmpty())
+    }
+
+    @Test
+    fun plentyOfMatchesSendsTheBestFewInFull() {
+        val many = (1..40).map { save("s$it", "Design tool $it", "A design helper number $it", "design", updatedAt = it.toLong()) }
+        val picked = VaultRetriever.select(many, "design tool")
+        assertFalse(picked.indexMode)
+        assertEquals(VaultRetriever.MAX_CONTEXT, picked.items.size)
+        assertEquals(40, picked.matched)
+        assertEquals(40, picked.total)
+    }
+
+    @Test
+    fun fewMatchesSendsAnIndexOfTheWholeVaultWithMatchesFirst() {
+        val many = (1..30).map { save("s$it", "Item $it", "Note $it", "misc", updatedAt = it.toLong()) } +
+            save("vn", "VN Video Editor", "Free video editor.", "video,editing,reels", updatedAt = 5)
+        val picked = VaultRetriever.select(many, "editing")
+        assertTrue(picked.indexMode)
+        assertEquals(31, picked.items.size)
+        assertEquals("vn", picked.items.first().item.id)
+        assertEquals(1, picked.matched)
+        assertEquals(31, picked.total)
+    }
+
+    @Test
+    fun theIndexNeverListsMoreThanTheCap() {
+        val many = (1..(VaultRetriever.MAX_INDEX + 50)).map { save("s$it", "Item $it", "Note $it", "misc", updatedAt = it.toLong()) }
+        val picked = VaultRetriever.select(many, "zzzz")
+        assertTrue(picked.indexMode)
+        assertEquals(VaultRetriever.MAX_INDEX, picked.items.size)
+        assertEquals(VaultRetriever.MAX_INDEX + 50, picked.total)
+        // Newest first once nothing matches.
+        assertEquals("s${VaultRetriever.MAX_INDEX + 50}", picked.items.first().item.id)
+    }
+
+    @Test
+    fun indexLinesAreTiny() {
+        val line = VaultRetriever.indexRecord(
+            7, save("x", "T".repeat(200), "S".repeat(500), "a|b,c,d,e,f,g,h", VaultCategories.APP)
+        )
+        assertTrue(line.startsWith("7|"))
+        assertFalse(line.contains('\n'))
+        assertTrue("line was ${line.length} chars", line.length < 110)
+        // Without tags a short piece of the summary stands in, so the line still says something.
+        assertTrue(VaultRetriever.indexRecord(1, save("y", "Mystery", "Does a very useful thing")).endsWith("Does a very useful thing"))
+    }
+
+    @Test
+    fun hindiQuestionFindsASaveThroughItsSearchWords() {
+        val vn = save("vn", "VN Video Editor", "Free video editor.", "video,editing,reels").let {
+            it.copy(item = it.item.copy(aliases = "एडिटिंग,वीडियो एडिटर,video editor"))
+        }
+        val others = (1..10).map { save("s$it", "Other $it", "Note $it", "misc") }
+        val ranked = VaultRetriever.rank(others + vn, "एडिटिंग के लिए कौन से टूल्स अवेलेबल है")
+        assertEquals("vn", ranked.firstOrNull()?.item?.id)
     }
 
     @Test
@@ -177,8 +230,8 @@ class AiSearchTest {
 
     @Test
     fun anewSaveInvalidatesTheRememberedAnswer() = runBlocking {
-        server.enqueue(answer("""{"answer":"first","items":[]}"""))
-        server.enqueue(answer("""{"answer":"second","items":[]}"""))
+        server.enqueue(answer("""{"answer":"first","items":[1]}"""))
+        server.enqueue(answer("""{"answer":"second","items":[1]}"""))
 
         engine.ask("goa plan", vault).getOrThrow()
         val fresh = engine.ask("goa plan", vault + save("new", "Goa hotels", "Stay near Baga", "goa", updatedAt = 9_000)).getOrThrow()
@@ -250,5 +303,98 @@ class AiSearchTest {
 
         assertEquals("You saved remove.bg for this.", a.answer)
         assertTrue(a.itemIds.isEmpty())
+    }
+
+    @Test
+    fun aNothingFoundAnswerIsNotRememberedSoAskingAgainReallyAsksAgain() = runBlocking {
+        server.enqueue(answer("""{"answer":"Not among the saves I was shown.","items":[]}"""))
+        server.enqueue(answer("""{"answer":"You saved the Goa plan.","items":[1]}"""))
+
+        val first = engine.ask("goa plan", vault).getOrThrow()
+        val second = engine.ask("goa plan", vault).getOrThrow()
+
+        assertTrue(first.itemIds.isEmpty())
+        assertFalse(second.fromCache)
+        assertEquals(listOf("goa"), second.itemIds)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun askAgainSkipsTheRememberedAnswerButIsCounted() = runBlocking {
+        server.enqueue(answer("""{"answer":"Goa plan.","items":[1]}"""))
+        server.enqueue(answer("""{"answer":"Goa plan, fresh.","items":[1]}"""))
+
+        engine.ask("goa plan", vault).getOrThrow()
+        val fresh = engine.ask("goa plan", vault, fresh = true).getOrThrow()
+
+        assertFalse(fresh.fromCache)
+        assertEquals("Goa plan, fresh.", fresh.answer)
+        assertEquals(2, server.requestCount)
+        assertEquals(2, asks)
+    }
+
+    @Test
+    fun askAgainStillStopsAtTheDailyCap() = runBlocking {
+        server.enqueue(answer("""{"answer":"Goa plan.","items":[1]}"""))
+        engine.ask("goa plan", vault).getOrThrow()
+        settings = settings.copy(aiAskLimit = 1)
+
+        val error = engine.ask("goa plan", vault, fresh = true).exceptionOrNull() as AiSearchException
+
+        assertEquals(AiSearchException.Kind.DAILY_CAP, error.kind)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun indexModeSendsEveryTitleInOneRequestAndSaysSo() = runBlocking {
+        // Only one save matches, so the whole vault goes along as a short index.
+        server.enqueue(answer("""{"answer":"Whoosh transition pack.","items":[1]}""", tokens = 300))
+
+        val a = engine.ask("एडिटिंग के लिए sfx", vault).getOrThrow()
+
+        val body = JSONObject(server.takeRequest().body.readUtf8())
+        val prompt = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text")
+        val system = body.getJSONObject("system_instruction").getJSONArray("parts").getJSONObject(0).getString("text")
+        assertTrue(prompt.startsWith("Index of 4 saves"))
+        listOf("remove.bg", "Lofi study beats", "Goa trip plan", "Whoosh transition pack").forEach { assertTrue(it, prompt.contains(it)) }
+        assertTrue(system.contains("COMPLETE index"))
+        assertTrue(a.indexMode)
+        assertEquals(4, a.considered)
+        assertEquals(4, a.total)
+        assertEquals(listOf("sfx"), a.itemIds)
+        assertFalse(body.toString().contains("google_search"))
+    }
+
+    @Test
+    fun theClosestFewPromptAdmitsItDoesNotSeeEverything() = runBlocking {
+        server.enqueue(answer("""{"answer":"ok","items":[]}"""))
+        val many = (1..40).map { save("s$it", "Design tool $it", "A design helper number $it", "design", updatedAt = it.toLong()) }
+
+        val a = engine.ask("design tool", many).getOrThrow()
+
+        val body = JSONObject(server.takeRequest().body.readUtf8())
+        val prompt = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text")
+        val system = body.getJSONObject("system_instruction").getJSONArray("parts").getJSONObject(0).getString("text")
+        assertTrue(prompt.startsWith("The 8 closest of 40 saves"))
+        assertTrue(system.contains("Never say the person has no such save"))
+        assertFalse(a.indexMode)
+        assertEquals(8, a.considered)
+        assertEquals(40, a.total)
+    }
+
+    @Test
+    fun theSameQuestionInADifferentModeOrVaultIsNotServedFromMemory() = runBlocking {
+        server.enqueue(answer("""{"answer":"one","items":[1]}"""))
+        server.enqueue(answer("""{"answer":"two","items":[1]}"""))
+
+        engine.ask("goa plan", vault).getOrThrow()
+        // The same words, but the aliases of a save changed what Gemini would be shown.
+        val withWords = vault.map { w ->
+            if (w.item.id == "goa") w.copy(item = w.item.copy(aliases = "गोवा,beach")) else w
+        }
+        val second = engine.ask("goa plan", withWords).getOrThrow()
+
+        assertFalse(second.fromCache)
+        assertEquals(2, server.requestCount)
     }
 }

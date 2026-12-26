@@ -41,6 +41,7 @@ object VaultBackup {
                 put("user_guidance", i.userGuidance)
                 put("raw_summary_text", i.rawSummaryText)
                 put("tags", JSONArray(i.tagList()))
+                put("aliases", JSONArray(i.aliasList()))
                 put("pinned", i.isPinned)
                 put("created_at", i.createdAt)
                 put("updated_at", i.updatedAt)
@@ -99,6 +100,15 @@ object VaultBackup {
                 }
             }
 
+            // Optional: backups made before search words existed simply have none.
+            val aliases = LinkedHashSet<String>()
+            o.optJSONArray("aliases")?.let { t ->
+                for (k in 0 until t.length()) {
+                    val alias = t.optString(k, "").trim().removePrefix("#").replace(",", " ").take(40)
+                    if (alias.isNotEmpty() && aliases.size < 12) aliases.add(alias)
+                }
+            }
+
             val created = o.optLong("created_at", now).takeIf { it > 0 } ?: now
             val updated = o.optLong("updated_at", created).takeIf { it > 0 } ?: created
             val category = str(o, "category").takeIf { it in VaultCategories.all } ?: VaultCategories.TOOL
@@ -120,6 +130,7 @@ object VaultBackup {
                 primaryUrl = cleanUrl(str(o, "primary_url")),
                 isPrimaryVerified = o.optBoolean("is_primary_verified", false),
                 tagsCsv = tags.joinToString(","),
+                aliases = aliases.joinToString(","),
                 status = if (ready) ItemStatus.READY else ItemStatus.FAILED,
                 errorMessage = if (ready) "" else "Imported before research finished. Tap retry to research it again.",
                 isPinned = o.optBoolean("pinned", false),

@@ -5,6 +5,7 @@ import com.secondmind.app.data.local.AppDatabase
 import com.secondmind.app.data.local.AppPreferences
 import com.secondmind.app.data.remote.GeminiResearchClient
 import com.secondmind.app.data.search.AiSearchEngine
+import com.secondmind.app.data.search.SearchImprover
 import com.secondmind.app.data.repository.VaultRepository
 import com.secondmind.app.data.screenshot.ScreenshotWatcher
 
@@ -20,6 +21,11 @@ class AppContainer(app: Application) {
         client = geminiClient,
         settings = { preferences.settings.value },
         asksToday = { preferences.usage.value.asksToday() }
+    )
+    val searchImprover: SearchImprover = SearchImprover(
+        client = geminiClient,
+        dao = database.vaultDao(),
+        settings = { preferences.settings.value }
     )
     val repository: VaultRepository = VaultRepository(app, database.vaultDao(), preferences)
 }

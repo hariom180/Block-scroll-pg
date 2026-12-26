@@ -60,6 +60,10 @@ interface VaultDao {
     @Query("UPDATE vault_items SET isPinned = :pinned, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setPinned(id: String, pinned: Boolean, updatedAt: Long = System.currentTimeMillis())
 
+    /** Search words only: leaves updatedAt alone so the save does not jump in "recent". */
+    @Query("UPDATE vault_items SET aliases = :aliases WHERE id = :id")
+    suspend fun setAliases(id: String, aliases: String)
+
     @Query("UPDATE vault_items SET status = :status, errorMessage = :errorMessage, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateStatus(id: String, status: String, errorMessage: String = "", updatedAt: Long = System.currentTimeMillis())
 

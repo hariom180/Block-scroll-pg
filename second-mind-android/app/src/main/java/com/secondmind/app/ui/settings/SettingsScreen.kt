@@ -56,6 +56,8 @@ import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import com.secondmind.app.data.repository.ImportResult
+import com.secondmind.app.data.search.SearchImprover
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -121,6 +123,8 @@ fun SettingsScreen(
     onExportJson: suspend () -> String,
     onImportJson: suspend (String) -> Result<ImportResult>,
     onClearAll: () -> Unit,
+    savesWithoutSearchWords: Int,
+    onImproveSearch: suspend ((Int, Int) -> Unit) -> SearchImprover.Outcome,
     aiLog: List<AiLogEntry>,
     usage: GeminiUsageState
 ) {
@@ -150,6 +154,8 @@ fun SettingsScreen(
                 settings = settings,
                 onSelectModel = onSelectModel,
                 onSelectAskLimit = onSelectAskLimit,
+                savesWithoutSearchWords = savesWithoutSearchWords,
+                onImproveSearch = onImproveSearch,
                 aiLog = aiLog,
                 usage = usage,
                 onBack = { advanced = false }
@@ -582,7 +588,7 @@ private fun SettingsMainPage(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Snag · v1.0.9 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.10 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
             }
         }
     }
@@ -593,6 +599,8 @@ private fun AdvancedSettingsPage(
     settings: UserSettings,
     onSelectModel: (String) -> Unit,
     onSelectAskLimit: (Int) -> Unit,
+    savesWithoutSearchWords: Int,
+    onImproveSearch: suspend ((Int, Int) -> Unit) -> SearchImprover.Outcome,
     aiLog: List<AiLogEntry>,
     usage: GeminiUsageState,
     onBack: () -> Unit
@@ -661,11 +669,80 @@ private fun AdvancedSettingsPage(
             }
         }
 
+        item { ImproveSearchCard(missing = savesWithoutSearchWords, onImprove = onImproveSearch) }
+
         // What Snag used today (Google offers no "quota left" call, so this is counted here)
         item { UsageCard(usage = usage) }
 
         // Proof of what was actually sent to Gemini and what came back
         item { ActivityCard(aiLog = aiLog) }
+    }
+}
+
+/** One button that gives older saves Hindi / Hinglish / English search words, a few saves per Gemini request. */
+@Composable
+private fun ImproveSearchCard(
+    missing: Int,
+    onImprove: suspend ((Int, Int) -> Unit) -> SearchImprover.Outcome
+) {
+    val colors = LocalVaultColors.current
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf<String?>(null) }
+    val requests = (missing + SearchImprover.BATCH - 1) / SearchImprover.BATCH
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.card)
+            .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Search", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(
+            text = if (missing == 0) {
+                "Every save already has Hindi, Hinglish and English search words. New saves get them automatically."
+            } else {
+                "$missing older saves have no Hindi or Hinglish search words, so a Hindi question can miss them. " +
+                    "This adds the words, $requests Gemini request${if (requests == 1) "" else "s"} in all. Needs your key."
+            },
+            color = colors.text2,
+            fontSize = 12.5.sp,
+            lineHeight = 17.sp
+        )
+        if (missing > 0 || running) {
+            Row(
+                modifier = Modifier
+                    .bounceClick(0.98f, enabled = !running) {
+                        running = true
+                        result = null
+                        progress = "Starting..."
+                        scope.launch {
+                            val outcome = onImprove { done, total -> progress = "Working... $done of $total saves" }
+                            result = outcome.message
+                            running = false
+                        }
+                    }
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.elev)
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.aiText, modifier = Modifier.size(18.dp))
+                Text(
+                    if (running) progress else "Improve search",
+                    color = colors.text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        result?.let { Text(it, color = colors.text2, fontSize = 12.5.sp, lineHeight = 17.sp) }
     }
 }
 

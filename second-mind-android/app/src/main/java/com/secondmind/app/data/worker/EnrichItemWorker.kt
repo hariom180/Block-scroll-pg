@@ -83,6 +83,8 @@ class EnrichItemWorker(
                     primaryUrl = enriched.primaryUrl,
                     isPrimaryVerified = enriched.isPrimaryVerified,
                     tagsCsv = enriched.tags.joinToString(","),
+                    // A new research without search words keeps the ones the save already had.
+                    aliases = if (enriched.aliases.isNotEmpty()) enriched.aliases.joinToString(",") else existing.aliases,
                     status = ItemStatus.READY,
                     errorMessage = "",
                     updatedAt = System.currentTimeMillis()

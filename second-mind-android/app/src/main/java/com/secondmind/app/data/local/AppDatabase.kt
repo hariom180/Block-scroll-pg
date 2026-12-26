@@ -11,7 +11,7 @@ import androidx.room.RoomDatabase
         VaultItemFtsEntity::class,
         ResolvedLinkEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -28,6 +28,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "second_mind_vault.db"
                 )
+                    .addMigrations(*VaultMigrations.all)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

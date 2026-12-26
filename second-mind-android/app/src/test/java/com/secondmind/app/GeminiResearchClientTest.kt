@@ -258,4 +258,46 @@ class GeminiResearchClientTest {
         assertEquals(1, server.requestCount)
         assertFalse(server.takeRequest().body.readUtf8().contains("google_search"))
     }
+
+    @Test
+    fun researchAsksForSearchWordsAndReadsThemCleaned() {
+        server.enqueue(
+            reply(
+                """{"title":"VN","summary":"Editor.","category":"Tool / Website","tags":["video","editing"],
+                "aliases":["एडिटिंग","Editing","वीडियो एडिटर","video editor","एडिटिंग","#reels, banana"],"resolved_links":[]}""",
+                searched = false
+            )
+        )
+
+        val result = client.enrichItem(item, "k", GeminiModels.FAST)
+
+        // Repeats and words that are already tags are dropped; commas and hashes are cleaned.
+        assertEquals(listOf("एडिटिंग", "वीडियो एडिटर", "video editor", "reels banana"), result.aliases)
+        assertTrue(server.takeRequest().body.readUtf8().contains("ALIASES"))
+    }
+
+    @Test
+    fun aReplyWithoutSearchWordsStillWorks() {
+        server.enqueue(reply(card, searched = false))
+        assertTrue(client.enrichItem(item, "k", GeminiModels.FAST).aliases.isEmpty())
+    }
+
+    @Test
+    fun searchWordsForOlderSavesCostOneCheapRequest() {
+        server.enqueue(reply("""{"items":[{"n":1,"aliases":["एडिटिंग","video editor"]},{"n":2,"aliases":[]},{"n":0,"aliases":["bad"]}]}""", searched = false))
+
+        val out = client.suggestAliases("k", GeminiModels.FAST, listOf("1|VN|Tools|video|Editor", "2|Goa|Places|goa|Trip"))
+
+        assertEquals(mapOf(1 to listOf("एडिटिंग", "video editor")), out)
+        val body = JSONObject(server.takeRequest().body.readUtf8())
+        assertFalse(body.toString().contains("google_search"))
+        assertTrue(body.toString().contains("1|VN|Tools"))
+        assertEquals("minimal", body.getJSONObject("generationConfig").getJSONObject("thinkingConfig").getString("thinkingLevel"))
+    }
+
+    @Test
+    fun unreadableSearchWordRepliesGiveNothingInsteadOfCrashing() {
+        server.enqueue(reply("sorry, no", searched = false))
+        assertTrue(client.suggestAliases("k", GeminiModels.FAST, listOf("1|VN|Tools|video|Editor")).isEmpty())
+    }
 }

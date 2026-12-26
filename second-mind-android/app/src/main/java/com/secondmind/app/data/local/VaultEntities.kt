@@ -62,6 +62,8 @@ data class VaultItemEntity(
     val primaryUrl: String = "",
     val isPrimaryVerified: Boolean = false,
     val tagsCsv: String = "",
+    /** Extra search words (Hindi, Hinglish, English synonyms) written by Gemini, comma separated. */
+    @ColumnInfo(defaultValue = "''") val aliases: String = "",
 
     val status: String = ItemStatus.PENDING,
     val errorMessage: String = "",
@@ -72,6 +74,11 @@ data class VaultItemEntity(
     fun tagList(): List<String> = tagsCsv
         .split(",")
         .map { it.trim().removePrefix("#") }
+        .filter { it.isNotEmpty() }
+
+    fun aliasList(): List<String> = aliases
+        .split(",")
+        .map { it.trim() }
         .filter { it.isNotEmpty() }
 }
 

@@ -149,7 +149,7 @@ fun SearchScreen(
     hasApiKey: Boolean,
     askLimit: Int,
     asksToday: Int,
-    onAskAi: suspend (String) -> Result<AiAnswer>,
+    onAskAi: suspend (String, Boolean) -> Result<AiAnswer>,
     request: SearchRequest? = null,
     onRequestConsumed: () -> Unit = {}
 ) {
@@ -182,14 +182,8 @@ fun SearchScreen(
     val filtered = remember(allItems, resultQuery, activeFilter) {
         allItems.filter { w ->
             val i = w.item
-            val matchesQuery = resultQuery.isBlank() ||
-                i.title.lowercase().contains(resultQuery) ||
-                i.summary.lowercase().contains(resultQuery) ||
-                i.tagsCsv.lowercase().contains(resultQuery) ||
-                i.userGuidance.lowercase().contains(resultQuery) ||
-                i.rawSummaryText.lowercase().contains(resultQuery) ||
-                i.category.lowercase().contains(resultQuery) ||
-                w.links.any { it.label.lowercase().contains(resultQuery) || it.url.lowercase().contains(resultQuery) }
+            // Whole phrase, or most of its words, in any field incl. Hindi/Hinglish search words; Hindi spellings are folded.
+            val matchesQuery = resultQuery.isBlank() || VaultRetriever.matchesQuery(w, resultQuery)
             val matchesFilter = when (activeFilter) {
                 "Verified Links" -> i.isPrimaryVerified
                 "Voice Guided" -> i.userGuidance.isNotBlank()
@@ -224,13 +218,13 @@ fun SearchScreen(
         focusManager.clearFocus()
     }
 
-    fun askAi() {
-        val q = query.trim()
+    fun askAi(fresh: Boolean = false, question: String = query) {
+        val q = question.trim()
         if (q.isBlank() || ai is AiUi.Loading) return
         focusManager.clearFocus()
         ai = AiUi.Loading
         scope.launch {
-            val result = onAskAi(q)
+            val result = onAskAi(q, fresh)
             ai = result.fold(
                 onSuccess = { AiUi.Answer(q, it) },
                 onFailure = { e -> AiUi.Failure((e as? AiSearchException)?.kind, e.message ?: "Something went wrong.") }
@@ -559,6 +553,7 @@ fun SearchScreen(
                         asksToday = asksToday,
                         popularTags = popularTags,
                         onPickExample = { query = it },
+                        onAskAgain = { q -> askAi(fresh = true, question = q) },
                         onOpenDetail = onOpenDetail,
                         onOpenSettings = onOpenSettings
                     )
@@ -968,6 +963,7 @@ private fun AiPane(
     asksToday: Int,
     popularTags: List<String>,
     onPickExample: (String) -> Unit,
+    onAskAgain: (String) -> Unit,
     onOpenDetail: (String) -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -1080,15 +1076,26 @@ private fun AiPane(
                                     picked.forEach { w -> SavedRow(w) { onOpenDetail(w.item.id) } }
                                 }
                             }
+                            val a = state.answer
                             Text(
-                                text = if (state.answer.fromCache) {
-                                    "Answered from memory · no tokens used"
-                                } else {
-                                    "Read ${state.answer.considered} saves · about ${tokenLabel(state.answer.tokens)} tokens"
+                                text = when {
+                                    a.fromCache -> "Saved answer from earlier · no tokens used"
+                                    a.indexMode && a.considered < a.total ->
+                                        "Looked through ${a.considered} of ${a.total} saves (titles and tags) · about ${tokenLabel(a.tokens)} tokens"
+                                    a.indexMode ->
+                                        "Looked through all ${a.total} saves (titles and tags) · about ${tokenLabel(a.tokens)} tokens"
+                                    a.considered >= a.total ->
+                                        "Read all ${a.total} saves · about ${tokenLabel(a.tokens)} tokens"
+                                    else ->
+                                        "Read the closest ${a.considered} of ${a.total} saves · about ${tokenLabel(a.tokens)} tokens"
                                 },
                                 color = colors.text2,
                                 fontSize = 11.sp
                             )
+                            if (a.fromCache || a.itemIds.isEmpty()) {
+                                PillButton("Ask again", filled = false) { onAskAgain(state.question) }
+                                Text("Asks Gemini fresh and uses one of today's AI questions.", color = colors.text2, fontSize = 11.sp)
+                            }
                         }
                     }
 

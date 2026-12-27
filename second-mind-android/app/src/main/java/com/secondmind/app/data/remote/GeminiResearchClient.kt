@@ -275,7 +275,7 @@ STRICT RULES:
             appendLine("Analyze this saved item and return the strict JSON Smart Action Card:")
             if (item.sourceUrl.isNotBlank()) appendLine("- Source Platform: ${item.sourcePlatform}\n- Source URL: ${item.sourceUrl}")
             if (pictures.size > 1) appendLine("- ${pictures.size} screenshots are attached above: read all of them and combine what they show.")
-            if (audio != null) appendLine("- The sound of the video is attached above as audio. Listen to it and use the tools, apps, songs, places or ideas that are said or named in it. Names you hear can be misspelt, so check them against the page or search results. If there is no speech, say nothing about it and rely on the other details.")
+            if (audio != null) appendLine("- The sound of the video is attached above (as audio, or as a small copy of the video). Listen to it and use the tools, apps, songs, places or ideas that are said or named in it. Names you hear can be misspelt, so check them against the page or search results. If there is no speech, say nothing about it and rely on the other details.")
             if (item.userGuidance.isNotBlank()) appendLine("- HIGHEST PRIORITY USER VOICE GUIDANCE (speech-to-text, names may be misspelt, so check them against the video title): ${item.userGuidance}")
             if (youtubeMeta.isNotBlank()) appendLine("- Official YouTube details (spell names exactly like this):\n$youtubeMeta")
             if (item.rawSummaryText.isNotBlank()) appendLine("- Pasted Summary / Meta AI Summary / Note:\n${item.rawSummaryText}")

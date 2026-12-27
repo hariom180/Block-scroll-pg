@@ -23,7 +23,8 @@ class AudioClip(val file: File, val mimeType: String) {
             "wav" -> "audio/wav"
             "flac" -> "audio/flac"
             "ogg", "opus" -> "audio/ogg"
-            "m4a", "mp4" -> "audio/mp4"
+            "m4a" -> "audio/m4a"
+            "mp4" -> "video/mp4"
             "webm" -> "audio/webm"
             else -> "audio/aac"
         }

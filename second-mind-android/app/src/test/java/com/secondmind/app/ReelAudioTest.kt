@@ -106,6 +106,8 @@ class ReelAudioTest {
         assertEquals("AQIDBAUGBwgJCg==", clip.base64())
         assertEquals(10L, clip.sizeBytes)
         assertEquals("audio/mp3", AudioClip.mimeFor("mp3"))
+        assertEquals("audio/m4a", AudioClip.mimeFor("m4a"))
+        assertEquals("video/mp4", AudioClip.mimeFor("MP4"))
         assertEquals("audio/aac", AudioClip.mimeFor("weird"))
     }
 

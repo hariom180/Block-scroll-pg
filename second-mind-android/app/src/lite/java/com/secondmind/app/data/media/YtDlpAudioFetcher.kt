@@ -4,7 +4,7 @@ import android.content.Context
 import com.secondmind.app.data.local.AiLogEntry
 
 /**
- * The small edition of Snag has no yt-dlp (it would add about 50 MB), so it cannot listen to reels.
+ * The small edition of Snag has no yt-dlp (it would add about 20 MB), so it cannot listen to reels.
  * This stand-in has the same name as the real one in the full edition, so the rest of the app is identical.
  */
 @Suppress("UNUSED_PARAMETER")

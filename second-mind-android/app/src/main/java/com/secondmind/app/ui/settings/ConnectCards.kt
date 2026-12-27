@@ -416,7 +416,7 @@ fun ReelAudioCard(
                 linked = false
             )
             Text(
-                "This edition is small on purpose (no Python or ffmpeg inside). Install the full edition of Snag if you want it to listen to Instagram, Facebook and X reels from a link alone. It installs over this one and keeps your saves.",
+                "This edition is small on purpose (no Python inside). Install the full edition of Snag if you want it to listen to Instagram, Facebook and X reels from a link alone. It installs over this one and keeps your saves.",
                 color = colors.text2,
                 fontSize = 12.5.sp,
                 lineHeight = 17.sp

@@ -126,6 +126,8 @@ class YtDlpAudioFetcher(
     }
 
     companion object {
+        /** True in the full edition, which carries yt-dlp. */
+        const val AVAILABLE = true
         const val MAX_SECONDS = 300
         private val AUDIO_EXTENSIONS = setOf("aac", "m4a", "mp3", "ogg", "opus", "wav", "flac", "webm")
     }

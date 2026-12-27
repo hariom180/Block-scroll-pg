@@ -15,6 +15,7 @@ import com.secondmind.app.data.media.AudioFetchResult
 import com.secondmind.app.data.media.AudioStage
 import com.secondmind.app.data.media.ReelNotifier
 import com.secondmind.app.data.media.ReelSites
+import com.secondmind.app.data.media.YtDlpAudioFetcher
 
 class EnrichItemWorker(
     appContext: Context,
@@ -37,7 +38,7 @@ class EnrichItemWorker(
             existing.localScreenshotPath.isNullOrBlank()
 
         // A reel link alone used to stop here. Now Snag can listen to it (yt-dlp), so it only stops if that fails.
-        val wantsAudio = prefs.settings.value.reelAudio && ReelSites.wantsAudio(existing.sourcePlatform, existing.sourceUrl)
+        val wantsAudio = YtDlpAudioFetcher.AVAILABLE && prefs.settings.value.reelAudio && ReelSites.wantsAudio(existing.sourcePlatform, existing.sourceUrl)
 
         if (isBareInstagram && !wantsAudio) {
             app.container.preferences.addAiLog(

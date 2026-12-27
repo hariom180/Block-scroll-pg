@@ -47,14 +47,29 @@ jobs:
             -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Unit tests
-        run: gradle testDebugUnitTest --no-daemon
+        run: gradle testLiteDebugUnitTest testFullDebugUnitTest --no-daemon
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build both editions
+        run: gradle assembleLiteDebug assembleFullDebug --no-daemon
 
-      - name: Upload Debug APK
+      # Sizes, so it is clear where the megabytes are.
+      - name: Size report
+        continue-on-error: true
+        run: |
+          ls -l app/build/outputs/apk/lite/debug/*.apk app/build/outputs/apk/full/debug/*.apk
+          echo "--- biggest parts of the full APK (compressed bytes, name) ---"
+          unzip -lv app/build/outputs/apk/full/debug/app-full-debug.apk | awk 'NR>3 {print $3, $8}' | sort -n -r | head -12 || true
+
+      - name: Upload small edition (no reel listening)
         uses: actions/upload-artifact@v4
         with:
-          name: second-mind-mvp-debug-apk
-          path: second-mind-android/app/build/outputs/apk/debug/app-debug.apk
+          name: second-mind-lite-apk
+          path: second-mind-android/app/build/outputs/apk/lite/debug/app-lite-debug.apk
+          retention-days: 14
+
+      - name: Upload full edition (listens to reels)
+        uses: actions/upload-artifact@v4
+        with:
+          name: second-mind-full-apk
+          path: second-mind-android/app/build/outputs/apk/full/debug/app-full-debug.apk
           retention-days: 14

@@ -102,6 +102,7 @@ import com.secondmind.app.data.local.LayoutPreference
 import com.secondmind.app.data.local.ThemePreference
 import com.secondmind.app.data.screenshot.ScreenshotWatcher
 import com.secondmind.app.data.local.UserSettings
+import com.secondmind.app.data.media.YtDlpAudioFetcher
 import com.secondmind.app.ui.components.openExternalUrl
 import com.secondmind.app.ui.theme.LocalVaultColors
 import kotlinx.coroutines.Dispatchers
@@ -620,7 +621,7 @@ private fun SettingsMainPage(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Snag · v1.0.15 (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.16 ${if (YtDlpAudioFetcher.AVAILABLE) "full" else "lite"} (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
             }
         }
     }

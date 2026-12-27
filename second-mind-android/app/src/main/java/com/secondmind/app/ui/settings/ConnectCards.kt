@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.secondmind.app.data.local.UserSettings
+import com.secondmind.app.data.media.YtDlpAudioFetcher
 import com.secondmind.app.ui.components.bounceClick
 import com.secondmind.app.ui.components.openExternalUrl
 import com.secondmind.app.ui.theme.LocalVaultColors
@@ -405,6 +406,24 @@ fun ReelAudioCard(
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<String?>(null) }
     var updating by remember { mutableStateOf(false) }
+
+    if (!YtDlpAudioFetcher.AVAILABLE) {
+        CardShell {
+            CardHeader(
+                icon = Icons.Rounded.Headphones,
+                title = "Reel sound (yt-dlp)",
+                subtitle = "Not in this small edition of Snag.",
+                linked = false
+            )
+            Text(
+                "This edition is small on purpose (no Python or ffmpeg inside). Install the full edition of Snag if you want it to listen to Instagram, Facebook and X reels from a link alone. It installs over this one and keeps your saves.",
+                color = colors.text2,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp
+            )
+        }
+        return
+    }
 
     CardShell {
         CardHeader(

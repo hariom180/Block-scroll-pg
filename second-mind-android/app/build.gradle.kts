@@ -13,16 +13,26 @@ android {
         applicationId = "com.secondmind.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.0.15-mvp"
+        versionCode = 17
+        versionName = "1.0.16-mvp"
 
         vectorDrawables {
             useSupportLibrary = true
         }
+    }
 
-        // yt-dlp ships Python and ffmpeg for each phone type. Almost every phone is arm64; 32-bit ARM covers old ones.
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    // Two editions with the same app id and signing key (one installs over the other):
+    //  lite = small, no yt-dlp.  full = reel listening; Python + ffmpeg add about 50 MB, for arm64 phones only.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("lite") {
+            dimension = "edition"
+        }
+        create("full") {
+            dimension = "edition"
+            ndk {
+                abiFilters += listOf("arm64-v8a")
+            }
         }
     }
 
@@ -92,9 +102,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    // yt-dlp on the phone: gets only the sound of Instagram / Facebook / X videos for Gemini to listen to.
-    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
-    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
+    // yt-dlp on the phone (full edition only): gets just the sound of Instagram / Facebook / X videos for Gemini.
+    "fullImplementation"("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    "fullImplementation"("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

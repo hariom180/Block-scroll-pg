@@ -1,6 +1,7 @@
 package com.secondmind.app
 
 import android.Manifest
+import com.secondmind.app.data.media.YtDlpAudioFetcher
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -100,7 +101,7 @@ class MainActivity : ComponentActivity() {
         val repo = app.container.repository
         val prefs = app.container.preferences
         val gemini = app.container.geminiClient
-        askForNotificationsOnce(prefs.settings.value.reelAudio)
+        askForNotificationsOnce(YtDlpAudioFetcher.AVAILABLE && prefs.settings.value.reelAudio)
 
         setContent {
             val settings by prefs.settings.collectAsState()

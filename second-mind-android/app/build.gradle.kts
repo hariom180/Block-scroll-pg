@@ -13,8 +13,8 @@ android {
         applicationId = "com.secondmind.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.0.12-mvp"
+        versionCode = 14
+        versionName = "1.0.13-mvp"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -92,7 +92,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    // yt-dlp on the phone: gets only the sound of Instagram / TikTok / Facebook / X videos for Gemini to listen to.
+    // yt-dlp on the phone: gets only the sound of Instagram / Facebook / X videos for Gemini to listen to.
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 

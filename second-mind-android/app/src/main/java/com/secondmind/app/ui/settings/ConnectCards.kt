@@ -415,7 +415,7 @@ fun ReelAudioCard(
         )
         ToggleLine(
             title = "Listen to reels",
-            description = "For Instagram, TikTok, Facebook and X links, Snag gets only the sound (about 1 MB a minute) on your phone. It is deleted right after, and videos over 5 minutes are skipped. YouTube links do not need this.",
+            description = "For Instagram, Facebook and X links, Snag gets only the sound (about 1 MB a minute) on your phone. It is deleted right after, and videos over 5 minutes are skipped. YouTube links do not need this.",
             checked = enabled,
             onCheckedChange = onToggle
         )

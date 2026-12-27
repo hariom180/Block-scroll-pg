@@ -56,12 +56,12 @@ class ReelAudioTest {
     @Test
     fun reelsAndShortVideosAreListenedToButYouTubeIsNot() {
         assertTrue(ReelSites.wantsAudio("INSTAGRAM", "https://www.instagram.com/reel/abc/"))
-        assertTrue(ReelSites.wantsAudio("WEB", "https://vm.tiktok.com/ZMabc/"))
         assertTrue(ReelSites.wantsAudio("WEB", "https://www.facebook.com/reel/123"))
         assertTrue(ReelSites.wantsAudio("WEB", "https://fb.watch/abc/"))
         assertTrue(ReelSites.wantsAudio("WEB", "https://x.com/someone/status/1"))
         assertTrue(ReelSites.wantsAudio("WEB", "https://mobile.twitter.com/someone/status/1"))
 
+        assertFalse(ReelSites.wantsAudio("WEB", "https://vm.tiktok.com/ZMabc/")) // banned in India, never listened to
         assertFalse(ReelSites.wantsAudio("YOUTUBE", "https://youtu.be/abc"))
         assertFalse(ReelSites.wantsAudio("WEB", "https://www.remove.bg/"))
         assertFalse(ReelSites.wantsAudio("WEB", "https://notinstagram.com/reel/abc"))

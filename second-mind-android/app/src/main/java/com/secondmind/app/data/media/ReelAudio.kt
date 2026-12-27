@@ -33,7 +33,7 @@ class AudioClip(val file: File, val mimeType: String) {
 /** Which saved links are worth listening to. YouTube is not here: Gemini opens YouTube links by itself. */
 object ReelSites {
     private val HOSTS = listOf(
-        "instagram.com", "instagr.am", "tiktok.com", "facebook.com", "fb.watch", "fb.com",
+        "instagram.com", "instagr.am", "facebook.com", "fb.watch", "fb.com",
         "twitter.com", "x.com", "reddit.com", "redd.it", "snapchat.com"
     )
 

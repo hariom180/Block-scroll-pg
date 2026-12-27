@@ -31,7 +31,7 @@ data class UserSettings(
     val backupFirst: Boolean = false,
     /** A model name typed by hand. Blank = use the one picked in the list. [geminiModel] already holds the effective name. */
     val customModel: String = "",
-    /** Download the sound of Instagram, TikTok, Facebook and X videos (with yt-dlp) so Gemini can listen to it. */
+    /** Download the sound of Instagram, Facebook and X videos (with yt-dlp) so Gemini can listen to it. */
     val reelAudio: Boolean = true
 )
 

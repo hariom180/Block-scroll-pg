@@ -3,6 +3,8 @@ package com.secondmind.app
 import com.secondmind.app.data.local.VaultItemEntity
 import com.secondmind.app.data.media.AudioClip
 import com.secondmind.app.data.media.AudioFetchErrors
+import com.secondmind.app.data.media.AudioStage
+import com.secondmind.app.data.media.ReelProgressText
 import com.secondmind.app.data.media.ReelSites
 import com.secondmind.app.data.remote.GeminiResearchClient
 import okhttp3.mockwebserver.MockResponse
@@ -79,6 +81,20 @@ class ReelAudioTest {
         assertTrue(AudioFetchErrors.explain("<urlopen error timed out>").contains("internet"))
         assertEquals("Could not get the sound of this video.", AudioFetchErrors.explain(null))
         assertTrue(AudioFetchErrors.explain("something odd\nsecond line").endsWith("something odd"))
+    }
+
+    // --- progress notification text ----------------------------------------------------------
+
+    @Test
+    fun theProgressNotificationSaysWhatIsHappening() {
+        assertEquals("Getting ready…", ReelProgressText.of(AudioStage.STARTING, 0))
+        assertEquals("Getting the sound… 42%", ReelProgressText.of(AudioStage.DOWNLOADING, 42))
+        assertEquals("Getting the sound… 100%", ReelProgressText.of(AudioStage.DOWNLOADING, 180))
+        assertEquals("Getting the sound… 0%", ReelProgressText.of(AudioStage.DOWNLOADING, -5))
+        assertEquals("Making the sound file…", ReelProgressText.of(AudioStage.CONVERTING, 100))
+        assertEquals("Gemini is listening…", ReelProgressText.of(AudioStage.LISTENING, 0))
+        assertTrue(ReelProgressText.isMeasurable(AudioStage.DOWNLOADING))
+        assertFalse(ReelProgressText.isMeasurable(AudioStage.CONVERTING))
     }
 
     // --- the clip ----------------------------------------------------------------------------

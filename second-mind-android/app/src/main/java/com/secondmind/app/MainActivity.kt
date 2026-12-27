@@ -1,6 +1,11 @@
 package com.secondmind.app
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import com.secondmind.app.ui.theme.LocalVaultColors
 import com.secondmind.app.ui.components.Motion
 import com.secondmind.app.data.local.VaultItemWithLinks
@@ -74,6 +79,18 @@ class MainActivity : ComponentActivity() {
         pendingLink.value = DeepLink(System.nanoTime(), action, text.take(500))
     }
 
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    /** The reel progress notification only shows if this is allowed (Android 13+). Asked once, never nagged. */
+    private fun askForNotificationsOnce(listening: Boolean) {
+        if (!listening || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val once = getSharedPreferences("snag_once", MODE_PRIVATE)
+        if (once.getBoolean("asked_notifications", false)) return
+        once.edit().putBoolean("asked_notifications", true).apply()
+        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -83,6 +100,7 @@ class MainActivity : ComponentActivity() {
         val repo = app.container.repository
         val prefs = app.container.preferences
         val gemini = app.container.geminiClient
+        askForNotificationsOnce(prefs.settings.value.reelAudio)
 
         setContent {
             val settings by prefs.settings.collectAsState()

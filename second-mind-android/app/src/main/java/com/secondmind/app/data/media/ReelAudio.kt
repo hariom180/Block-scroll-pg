@@ -46,6 +46,21 @@ object ReelSites {
     }
 }
 
+/** Where a reel is in its way to Gemini, for the progress notification. */
+enum class AudioStage { STARTING, DOWNLOADING, CONVERTING, LISTENING }
+
+object ReelProgressText {
+    fun of(stage: AudioStage, percent: Int): String = when (stage) {
+        AudioStage.STARTING -> "Getting ready…"
+        AudioStage.DOWNLOADING -> "Getting the sound… ${percent.coerceIn(0, 100)}%"
+        AudioStage.CONVERTING -> "Making the sound file…"
+        AudioStage.LISTENING -> "Gemini is listening…"
+    }
+
+    /** Only a download has a real percentage; the other steps show a moving bar. */
+    fun isMeasurable(stage: AudioStage): Boolean = stage == AudioStage.DOWNLOADING
+}
+
 sealed interface AudioFetchResult {
     data class Heard(val clip: AudioClip) : AudioFetchResult
 
@@ -55,7 +70,7 @@ sealed interface AudioFetchResult {
 
 interface AudioFetcher {
     /** Blocking. Call off the main thread. Never throws: a failure comes back as [AudioFetchResult.Missed]. */
-    fun fetch(itemId: String, url: String): AudioFetchResult
+    fun fetch(itemId: String, url: String, onProgress: (AudioStage, Int) -> Unit = { _, _ -> }): AudioFetchResult
 
     /** Gets the newest yt-dlp, because Instagram and others change often. Blocking. */
     fun update(): Result<String>

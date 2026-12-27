@@ -36,8 +36,16 @@ class YtDlpAudioFetcher(
         }
     }
 
-    override fun fetch(itemId: String, url: String): AudioFetchResult {
+    override fun fetch(itemId: String, url: String, onProgress: (AudioStage, Int) -> Unit): AudioFetchResult {
         val startedAt = System.currentTimeMillis()
+        // A broken notification must never break a save.
+        fun report(stage: AudioStage, percent: Int) {
+            try {
+                onProgress(stage, percent)
+            } catch (_: Exception) {
+            }
+        }
+        report(AudioStage.STARTING, 0)
         val problem = start()
         if (problem != null) {
             log(startedAt, -1, problem)
@@ -59,7 +67,13 @@ class YtDlpAudioFetcher(
             request.addOption("-x")
             request.addOption("--audio-format", "aac")
             request.addOption("-o", File(dir, "$itemId.%(ext)s").absolutePath)
-            YoutubeDL.getInstance().execute(request)
+            YoutubeDL.getInstance().execute(request) { progress, _, line ->
+                if (line.contains("[ExtractAudio]") || line.contains("[ffmpeg]") || line.contains("[Fixup")) {
+                    report(AudioStage.CONVERTING, 100)
+                } else if (progress >= 0f && progress <= 100f) {
+                    report(AudioStage.DOWNLOADING, progress.toInt())
+                }
+            }
         } catch (e: Exception) {
             val why = AudioFetchErrors.explain(e.message)
             log(startedAt, 1, why)

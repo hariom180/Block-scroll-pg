@@ -12,6 +12,8 @@ import com.secondmind.app.SecondMindApp
 import com.secondmind.app.data.local.ItemStatus
 import com.secondmind.app.data.media.AudioClip
 import com.secondmind.app.data.media.AudioFetchResult
+import com.secondmind.app.data.media.AudioStage
+import com.secondmind.app.data.media.ReelNotifier
 import com.secondmind.app.data.media.ReelSites
 
 class EnrichItemWorker(
@@ -81,13 +83,24 @@ class EnrichItemWorker(
         // The sound of the video, got on the phone. Missing sound never fails a save by itself.
         var audio: AudioClip? = null
         var heardNothing = ""
+        // A small progress notification while the sound is fetched and Gemini listens.
+        val notifier = if (wantsAudio) ReelNotifier(app) else null
         if (wantsAudio) {
-            when (val got = withContext(Dispatchers.IO) { app.container.audioFetcher.fetch(existing.id, existing.sourceUrl) }) {
-                is AudioFetchResult.Heard -> audio = got.clip
+            val got = withContext(Dispatchers.IO) {
+                app.container.audioFetcher.fetch(existing.id, existing.sourceUrl) { stage, percent ->
+                    notifier?.update(stage, percent)
+                }
+            }
+            when (got) {
+                is AudioFetchResult.Heard -> {
+                    audio = got.clip
+                    notifier?.update(AudioStage.LISTENING, 0)
+                }
                 is AudioFetchResult.Missed -> heardNothing = got.reason
             }
         }
         if (isBareInstagram && audio == null) {
+            notifier?.finish()
             repo.updateItem(
                 existing.copy(
                     title = "Instagram Reel Saved",
@@ -106,6 +119,7 @@ class EnrichItemWorker(
                 withContext(Dispatchers.IO) { gemini.enrichItem(existing, apiKey, model, audio) }
             } finally {
                 audio?.delete()
+                notifier?.finish()
             }
             // Real links: Gemini named the things, a web search supplies the addresses. Never blocks the save.
             val enriched = withContext(Dispatchers.IO) {

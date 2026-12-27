@@ -374,22 +374,17 @@ fun CompoundCaptureSheet(
                 LiveCoralWaveform(recColor = colors.rec)
             }
 
-            BasicTextField(
+            // Also takes a screenshot pasted from the keyboard's clipboard tray or the Paste menu.
+            GuidanceField(
                 value = userGuidance,
                 onValueChange = onGuidanceChange,
-                minLines = 1,
-                maxLines = 6,
-                textStyle = TextStyle(color = colors.text, fontSize = 15.sp, lineHeight = 21.sp),
-                cursorBrush = SolidColor(colors.pop),
-                decorationBox = { inner ->
-                    if (userGuidance.isBlank()) {
-                        Text(
-                            text = if (isRecording) "Listening…" else "Say or type what to find",
-                            color = if (isRecording) colors.rec else colors.text2,
-                            fontSize = 15.sp
-                        )
-                    }
-                    inner()
+                placeholder = if (isRecording) "Listening…" else "Say or type what to find",
+                placeholderColor = if (isRecording) colors.rec else colors.text2,
+                textColor = colors.text,
+                cursorColor = colors.pop,
+                onPictures = { pictures ->
+                    addImages(pictures)
+                    clipboardHasImage = false
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)
             )

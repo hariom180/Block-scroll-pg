@@ -124,7 +124,7 @@ class EnrichItemWorker(
             }
             // Real links: Gemini named the things, a web search supplies the addresses. Never blocks the save.
             val enriched = withContext(Dispatchers.IO) {
-                runCatching { app.container.linkFinder.improve(researched) }.getOrDefault(researched)
+                runCatching { app.container.linkFinder.improve(researched, existing.rawSummaryText + "\n" + existing.userGuidance) }.getOrDefault(researched)
             }
             repo.replaceItemAndLinks(
                 item = existing.copy(

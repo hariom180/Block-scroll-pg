@@ -64,6 +64,12 @@ import com.secondmind.app.data.local.ItemStatus
 import com.secondmind.app.data.local.LayoutPreference
 import com.secondmind.app.data.local.VaultCategories
 import com.secondmind.app.data.local.VaultItemWithLinks
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.secondmind.app.data.movies.MovieEntry
+import com.secondmind.app.ui.movies.MoviesBanner
 import com.secondmind.app.ui.components.GridVaultCard
 import com.secondmind.app.ui.components.ResearchingShimmerCard
 import com.secondmind.app.ui.components.SmartActionCard
@@ -80,7 +86,9 @@ fun VaultScreen(
     onOpenDetail: (String) -> Unit,
     onTogglePin: (String, Boolean) -> Unit,
     onOpenSettings: () -> Unit,
-    onQuickAdd: () -> Unit
+    onQuickAdd: () -> Unit,
+    movies: List<MovieEntry> = emptyList(),
+    onOpenMovies: () -> Unit = {}
 ) {
     val colors = LocalVaultColors.current
     val context = LocalContext.current
@@ -89,6 +97,23 @@ fun VaultScreen(
     val researchingItems = items.filter { it.item.status == ItemStatus.RESEARCHING || it.item.status == ItemStatus.PENDING }
     val readyItems = items.filter { it.item.status != ItemStatus.RESEARCHING && it.item.status != ItemStatus.PENDING }
     val filteredItems = if (selectedCategory == null) readyItems else readyItems.filter { it.item.category == selectedCategory }
+
+    // Home is three separate parts (pinned, recent, earlier) with the Movies wall's entry on top.
+    val showMovies = movies.isNotEmpty() && (selectedCategory == null || selectedCategory == VaultCategories.MOVIE)
+    val rows = remember(filteredItems, showMovies) {
+        val sections = HomeSections.of(filteredItems)
+        buildList<HomeRow> {
+            if (showMovies) add(HomeRow.Movies)
+            fun part(id: String, title: String, hint: String, icon: ImageVector, list: List<VaultItemWithLinks>) {
+                if (list.isEmpty()) return
+                add(HomeRow.Header(id, title, hint, list.size, icon))
+                list.forEach { add(HomeRow.Card(it)) }
+            }
+            part("pinned", "Pinned", "Kept at the top", Icons.Rounded.Bookmark, sections.pinned)
+            part("recent", "Recent", "Newest saves", Icons.Rounded.Schedule, sections.recent)
+            part("earlier", "Earlier", "Everything older", Icons.Rounded.Inventory2, sections.earlier)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -285,21 +310,25 @@ fun VaultScreen(
                                     .bounceClick(0.98f) { onOpenDetail(r.item.id) }
                             )
                         }
-                        itemsIndexed(filteredItems, key = { _, w -> w.item.id }) { index, wrapper ->
-                            SmartActionCard(
-                                wrapper = wrapper,
-                                modifier = Modifier
-                                    .animateItem()
-                                    .staggerIn(wrapper.item.id, researchingItems.size + index),
-                                onCardClick = { onOpenDetail(wrapper.item.id) },
-                                onPrimaryClick = {
-                                    if (wrapper.links.size > 1) onOpenDetail(wrapper.item.id)
-                                    else openExternalUrl(context, wrapper.item.primaryUrl.ifBlank { wrapper.item.sourceUrl })
-                                },
-                                onSourceClick = { openExternalUrl(context, wrapper.item.sourceUrl) },
-                                onTogglePin = { onTogglePin(wrapper.item.id, wrapper.item.isPinned) },
-                                onOpenSettings = onOpenSettings
-                            )
+                        itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
+                            when (row) {
+                                is HomeRow.Movies -> MoviesBanner(movies, onOpenMovies, Modifier.animateItem())
+                                is HomeRow.Header -> SectionHeader(row, Modifier.animateItem())
+                                is HomeRow.Card -> SmartActionCard(
+                                    wrapper = row.wrapper,
+                                    modifier = Modifier
+                                        .animateItem()
+                                        .staggerIn(row.wrapper.item.id, researchingItems.size + index),
+                                    onCardClick = { onOpenDetail(row.wrapper.item.id) },
+                                    onPrimaryClick = {
+                                        if (row.wrapper.links.size > 1) onOpenDetail(row.wrapper.item.id)
+                                        else openExternalUrl(context, row.wrapper.item.primaryUrl.ifBlank { row.wrapper.item.sourceUrl })
+                                    },
+                                    onSourceClick = { openExternalUrl(context, row.wrapper.item.sourceUrl) },
+                                    onTogglePin = { onTogglePin(row.wrapper.item.id, row.wrapper.item.isPinned) },
+                                    onOpenSettings = onOpenSettings
+                                )
+                            }
                         }
                     }
                 }
@@ -322,18 +351,26 @@ fun VaultScreen(
                                     .bounceClick(0.98f) { onOpenDetail(r.item.id) }
                             )
                         }
-                        gridItemsIndexed(filteredItems, key = { _, w -> w.item.id }) { index, wrapper ->
-                            GridVaultCard(
-                                wrapper = wrapper,
-                                modifier = Modifier
-                                    .animateItem()
-                                    .staggerIn(wrapper.item.id, researchingItems.size + index),
-                                onCardClick = { onOpenDetail(wrapper.item.id) },
-                                onPrimaryClick = {
-                                    if (wrapper.links.size > 1) onOpenDetail(wrapper.item.id)
-                                    else openExternalUrl(context, wrapper.item.primaryUrl.ifBlank { wrapper.item.sourceUrl })
-                                }
-                            )
+                        gridItemsIndexed(
+                            rows,
+                            key = { _, row -> row.key },
+                            span = { _, row -> if (row is HomeRow.Card) GridItemSpan(1) else GridItemSpan(2) }
+                        ) { index, row ->
+                            when (row) {
+                                is HomeRow.Movies -> MoviesBanner(movies, onOpenMovies, Modifier.animateItem())
+                                is HomeRow.Header -> SectionHeader(row, Modifier.animateItem())
+                                is HomeRow.Card -> GridVaultCard(
+                                    wrapper = row.wrapper,
+                                    modifier = Modifier
+                                        .animateItem()
+                                        .staggerIn(row.wrapper.item.id, researchingItems.size + index),
+                                    onCardClick = { onOpenDetail(row.wrapper.item.id) },
+                                    onPrimaryClick = {
+                                        if (row.wrapper.links.size > 1) onOpenDetail(row.wrapper.item.id)
+                                        else openExternalUrl(context, row.wrapper.item.primaryUrl.ifBlank { row.wrapper.item.sourceUrl })
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -343,3 +380,50 @@ fun VaultScreen(
 }
 
 private enum class VaultMode { EMPTY, LIST, GRID }
+
+/** What the Home list shows, top to bottom: the Movies entry, then each part's heading followed by its saves. */
+private sealed interface HomeRow {
+    val key: String
+
+    object Movies : HomeRow {
+        override val key: String = "movies-banner"
+    }
+
+    data class Header(val id: String, val title: String, val hint: String, val count: Int, val icon: ImageVector) : HomeRow {
+        override val key: String get() = "section-$id"
+    }
+
+    data class Card(val wrapper: VaultItemWithLinks) : HomeRow {
+        override val key: String get() = wrapper.item.id
+    }
+}
+
+@Composable
+private fun SectionHeader(header: HomeRow.Header, modifier: Modifier = Modifier) {
+    val colors = LocalVaultColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 2.dp, end = 2.dp, top = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = header.icon,
+            contentDescription = null,
+            tint = if (header.id == "pinned") colors.pop else colors.text2,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(header.title, color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp)
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(colors.elev)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+        ) {
+            Text("${header.count}", color = colors.text2, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        Text(header.hint, color = colors.text2, fontSize = 11.5.sp)
+    }
+}

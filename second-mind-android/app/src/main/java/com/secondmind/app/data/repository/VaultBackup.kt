@@ -22,7 +22,7 @@ object VaultBackup {
     const val MAX_CHARS = 20_000_000
 
     private val platforms = setOf("YOUTUBE", "INSTAGRAM", "WEB", "SCREENSHOT", "TEXT", "META_AI")
-    private val linkTypes = setOf("WEBSITE", "ANDROID_APP", "SONG", "PLACE", "PRODUCT", "SOURCE")
+    private val linkTypes = setOf("WEBSITE", "ANDROID_APP", "SONG", "PLACE", "PRODUCT", "SOURCE", "GITHUB", "MOVIE")
 
     fun toJson(items: List<VaultItemWithLinks>): String {
         val arr = JSONArray()

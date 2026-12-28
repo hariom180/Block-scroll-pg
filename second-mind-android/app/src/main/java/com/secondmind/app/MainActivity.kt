@@ -58,7 +58,13 @@ import com.secondmind.app.ui.theme.SecondMindTheme
 import com.secondmind.app.ui.search.SearchRequest
 import android.content.Intent
 import com.secondmind.app.ui.vault.VaultScreen
+import com.secondmind.app.ui.movies.MoviesScreen
+import com.secondmind.app.data.movies.MovieShelf
+import com.secondmind.app.data.local.ItemStatus
+import com.secondmind.app.data.search.LinkTypes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     /** A command from outside the app (launcher shortcut, assistant, another app) waiting to be shown. */
@@ -112,10 +118,46 @@ class MainActivity : ComponentActivity() {
             var openedCardId by remember { mutableStateOf<String?>(null) }
             var showQuickAddSheet by remember { mutableStateOf(false) }
             var searchRequest by remember { mutableStateOf<SearchRequest?>(null) }
+            var moviesOpen by remember { mutableStateOf(false) }
+            var movieSheetKey by remember { mutableStateOf<String?>(null) }
+            var fetchingPosters by remember { mutableStateOf(false) }
+            val movieInfo by prefs.movieInfo.collectAsState()
+            val movies = remember(items, movieInfo) { MovieShelf.build(items, movieInfo) }
+
+            // Posters: each film is looked up once (Wikipedia, no key) and remembered on the phone.
+            val movieKeys = movies.map { it.key }
+            LaunchedEffect(movieKeys) {
+                val now = System.currentTimeMillis()
+                val todo = movies.filter { m -> prefs.movieInfo.value[m.key]?.isStale(now) != false }
+                if (todo.isEmpty()) return@LaunchedEffect
+                fetchingPosters = true
+                withContext(Dispatchers.IO) { runCatching { app.container.posters.ensure(MovieShelf.requests(todo)) } }
+                fetchingPosters = false
+            }
+
+            // Saves made before films had their own pages: send their film links to the film's page, once.
+            val needFixing = items.filter { w ->
+                w.item.status == ItemStatus.READY &&
+                    w.links.any { LinkTypes.of(it, w.item.category) == "MOVIE" && !LinkTypes.isTrustedMoviePage(it.url) }
+            }
+            LaunchedEffect(needFixing.map { it.item.id }) {
+                if (needFixing.isEmpty()) return@LaunchedEffect
+                withContext(Dispatchers.IO) {
+                    for (w in needFixing) {
+                        runCatching {
+                            val fixed = app.container.linkFinder.repairMovieLinks(w.links, w.item.category)
+                            if (fixed != w.links) repo.replaceItemAndLinks(w.item, fixed)
+                        }
+                    }
+                }
+            }
+
             val link by pendingLink
             LaunchedEffect(link) {
                 val l = link ?: return@LaunchedEffect
                 openedCardId = null
+                moviesOpen = false
+                movieSheetKey = null
                 if (l.action == "save") {
                     showQuickAddSheet = true
                 } else {
@@ -143,9 +185,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            BackHandler(enabled = showQuickAddSheet || openedCardId != null) {
+            BackHandler(enabled = showQuickAddSheet || openedCardId != null || moviesOpen) {
                 if (showQuickAddSheet) showQuickAddSheet = false
                 else if (openedCardId != null) openedCardId = null
+                else if (movieSheetKey != null) movieSheetKey = null
+                else if (moviesOpen) moviesOpen = false
             }
 
             SecondMindTheme(themePreference = settings.theme) {
@@ -163,12 +207,13 @@ class MainActivity : ComponentActivity() {
                 ) {
                     // Every screen change (tab to tab, opening / closing a card) is animated.
                     AnimatedContent(
-                        targetState = Dest(selectedTab, openedCardId),
+                        targetState = Dest(selectedTab, openedCardId, moviesOpen),
                         modifier = Modifier.fillMaxSize(),
                         contentKey = { it.key },
                         transitionSpec = {
-                            val opening = targetState.detailId != null && initialState.detailId == null
-                            val closing = targetState.detailId == null && initialState.detailId != null
+                            // Screens stack: tab, then the Movies wall, then an opened card.
+                            val opening = targetState.depth > initialState.depth
+                            val closing = targetState.depth < initialState.depth
                             when {
                                 // Card opens: rises up over the list while the list steps back.
                                 opening -> ContentTransform(
@@ -213,6 +258,7 @@ class MainActivity : ComponentActivity() {
                                 if (wrapper != null) {
                                     CardDetailScreen(
                                         wrapper = wrapper,
+                                        movieInfo = movieInfo,
                                         onBack = { openedCardId = null },
                                         onTogglePin = {
                                             scope.launch { repo.togglePin(wrapper.item.id, wrapper.item.isPinned) }
@@ -231,6 +277,16 @@ class MainActivity : ComponentActivity() {
                                         onRetry = { scope.launch { repo.retry(wrapper.item.id) } }
                                     )
                                 }
+                            } else if (dest.movies) {
+                                MoviesScreen(
+                                    movies = movies,
+                                    fetching = fetchingPosters,
+                                    selectedKey = movieSheetKey,
+                                    onSelect = { movieSheetKey = it },
+                                    onBack = { movieSheetKey = null; moviesOpen = false },
+                                    onOpenSave = { id -> movieSheetKey = null; openedCardId = id },
+                                    onTogglePin = { id, pinned -> scope.launch { repo.togglePin(id, pinned) } }
+                                )
                             } else {
                                 when (dest.tab) {
                                     0 -> VaultScreen(
@@ -251,7 +307,9 @@ class MainActivity : ComponentActivity() {
                                         onOpenDetail = { openedCardId = it },
                                         onTogglePin = { id, pinned -> scope.launch { repo.togglePin(id, pinned) } },
                                         onOpenSettings = { selectedTab = 2 },
-                                        onQuickAdd = { showQuickAddSheet = true }
+                                        onQuickAdd = { showQuickAddSheet = true },
+                                        movies = movies,
+                                        onOpenMovies = { moviesOpen = true }
                                     )
                                     1 -> SearchScreen(
                                         allItems = items,
@@ -300,7 +358,7 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onExportJson = { repo.exportVaultJson(items) },
                                         onImportJson = { raw -> repo.importVaultJson(raw) },
-                                        onClearAll = { scope.launch { repo.clearAll() } },
+                                        onClearAll = { scope.launch { repo.clearAll(); prefs.clearMovieInfo() } },
                                         savesWithoutSearchWords = app.container.searchImprover.pending(items).size,
                                         onImproveSearch = { progress -> app.container.searchImprover.run(items, progress) },
                                         aiLog = aiLog,
@@ -313,7 +371,7 @@ class MainActivity : ComponentActivity() {
 
                     // The dock slides away when a card is open and back when you return.
                     AnimatedVisibility(
-                        visible = openedCardId == null,
+                        visible = openedCardId == null && !moviesOpen,
                         modifier = Modifier.align(Alignment.BottomCenter),
                         enter = slideInVertically(tween(Motion.Long, easing = Motion.Emphasized)) { it } +
                             fadeIn(tween(Motion.Medium)),
@@ -385,6 +443,9 @@ class MainActivity : ComponentActivity() {
 private data class DeepLink(val id: Long, val action: String, val text: String)
 
 /** Where the user is: a tab, or a card opened on top of a tab. */
-private data class Dest(val tab: Int, val detailId: String?) {
-    val key: String get() = detailId?.let { "detail:$it" } ?: "tab:$tab"
+private data class Dest(val tab: Int, val detailId: String?, val movies: Boolean = false) {
+    val key: String get() = detailId?.let { "detail:$it" } ?: if (movies) "movies" else "tab:$tab"
+
+    /** How far in the screen is: 0 a tab, 1 the Movies wall, 2 an opened card. */
+    val depth: Int get() = if (detailId != null) 2 else if (movies) 1 else 0
 }

@@ -1,13 +1,20 @@
 package com.secondmind.app
 
 import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import okhttp3.OkHttpClient
 import com.secondmind.app.data.local.AppDatabase
 import com.secondmind.app.data.local.AppPreferences
 import com.secondmind.app.data.media.AudioFetcher
 import com.secondmind.app.data.media.YtDlpAudioFetcher
 import com.secondmind.app.data.remote.BackupAiClient
 import com.secondmind.app.data.remote.GeminiResearchClient
+import com.secondmind.app.data.remote.GitHubClient
+import com.secondmind.app.data.remote.HttpPageProbe
 import com.secondmind.app.data.remote.TavilyClient
+import com.secondmind.app.data.remote.WikipediaClient
+import com.secondmind.app.data.movies.PosterService
 import com.secondmind.app.data.search.LinkFinder
 import com.secondmind.app.data.search.AiSearchEngine
 import com.secondmind.app.data.search.SearchImprover
@@ -28,7 +35,14 @@ class AppContainer(app: Application) {
         settings = { preferences.settings.value },
         onLog = preferences::addAiLog
     )
-    val linkFinder: LinkFinder = LinkFinder(tavily) { preferences.settings.value }
+    val github: GitHubClient = GitHubClient(onLog = preferences::addAiLog)
+    val posters: PosterService = PosterService(WikipediaClient(), preferences)
+    val linkFinder: LinkFinder = LinkFinder(
+        tavily,
+        github = github,
+        movies = posters,
+        probe = HttpPageProbe()
+    ) { preferences.settings.value }
     val aiSearch: AiSearchEngine = AiSearchEngine(
         client = geminiClient,
         settings = { preferences.settings.value },
@@ -44,9 +58,21 @@ class AppContainer(app: Application) {
     val repository: VaultRepository = VaultRepository(app, database.vaultDao(), preferences)
 }
 
-class SecondMindApp : Application() {
+class SecondMindApp : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
+
+    /** Posters come from Wikimedia, which asks apps to say who they are. */
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .okHttpClient {
+            OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    chain.proceed(chain.request().newBuilder().header("User-Agent", "Snag-Android/1.0 (personal second-memory app)").build())
+                }
+                .build()
+        }
+        .crossfade(true)
+        .build()
 
     override fun onCreate() {
         super.onCreate()

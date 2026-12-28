@@ -96,6 +96,12 @@ STRICT RULES:
 5. LIVE RESEARCH & ZERO HALLUCINATED URLS: Use Google Search to find exact official homepage, Google Play Store link, Spotify/YouTube Music link, or Google Maps link.
    - Set is_verified=true ONLY when the exact URL is confirmed via search.
    - If unsure, set is_verified=false and provide a clean search URL (https://www.google.com/search?q=...) instead of inventing a domain.
+   - LINK KINDS: give every link an entity_type, one of WEBSITE, ANDROID_APP, GITHUB, MOVIE, SONG, PLACE, PRODUCT, SOURCE. A link must be the thing itself, never an article, shop or directory about something else.
+     * GITHUB: when the video shows or says a GitHub project, give its exact repository address https://github.com/owner/name (owner and name spelled as shown or spoken). Never swap it for another site.
+     * MOVIE: one entry per film or show named, label = its exact official title only, description = year, language and a few words of plot, url = https://www.google.com/search?q=<title>+<year>+movie.
+     * ANDROID_APP: the Google Play page https://play.google.com/store/apps/details?id=<package> only if you are sure of the package name, else a Play Store search address.
+     * An address spoken or shown in the video must be copied exactly as it was.
+     * Add a link only for something the video itself names. cta_label is two or three words such as "Open repo", "Get app", "Open site", "Movie page".
 6. CATEGORY LOCK: Choose category strictly from:
    ["Tool / Website", "Android App", "SFX / Audio", "Viral Song", "Movie / Show", "Study / Note", "Place / Travel", "Product", "Idea / Hook"].
 7. TAGS: 3 to 5 lowercase searchable tags including synonyms (e.g. ["sfx", "whoosh", "editing"]).

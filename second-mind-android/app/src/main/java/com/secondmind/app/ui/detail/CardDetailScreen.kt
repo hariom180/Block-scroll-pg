@@ -74,6 +74,10 @@ import com.secondmind.app.ui.components.ImageGalleryRow
 import com.secondmind.app.ui.components.ImagePreviewDialog
 import coil.compose.AsyncImage
 import com.secondmind.app.data.local.VaultItemWithLinks
+import com.secondmind.app.data.movies.MovieInfo
+import com.secondmind.app.data.movies.MovieNames
+import com.secondmind.app.data.remote.SearchLinks
+import com.secondmind.app.data.search.LinkTypes
 import com.secondmind.app.ui.components.CategoryPillBadge
 import com.secondmind.app.ui.components.openExternalUrl
 import com.secondmind.app.ui.theme.LocalVaultColors
@@ -86,6 +90,7 @@ fun CardDetailScreen(
     onBack: () -> Unit,
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
+    movieInfo: Map<String, MovieInfo> = emptyMap(),
     onReResearch: (newGuidance: String, newSummary: String, newImages: List<Uri>) -> Unit,
     onRetry: () -> Unit
 ) {
@@ -255,19 +260,34 @@ fun CardDetailScreen(
                             fontWeight = FontWeight.Bold
                         )
                         wrapper.links.sortedBy { it.sortOrder }.forEachIndexed { idx, link ->
+                            // A film shows its own poster, with a trailer and a reviews shortcut.
+                            val film = if (LinkTypes.of(link, item.category) == "MOVIE") MovieNames.parse(link.label, link.description) else null
+                            val poster = film?.let { movieInfo[MovieInfo.keyOf(it.name)]?.posterUrl }.orEmpty()
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(colors.elev),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("${idx + 1}", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                if (poster.isNotBlank()) {
+                                    AsyncImage(
+                                        model = poster,
+                                        contentDescription = link.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(width = 44.dp, height = 64.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(colors.elev)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(colors.elev),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("${idx + 1}", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(link.label, color = colors.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
@@ -276,11 +296,17 @@ fun CardDetailScreen(
                                     }
                                     Text(
                                         text = link.url.removePrefix("https://").removePrefix("http://").take(38),
-                                        color = colors.aiText,
+                                        color = if (link.isVerified) colors.mint else colors.aiText,
                                         fontSize = 11.5.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (film != null) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                                            MiniChip("Trailer") { openExternalUrl(context, SearchLinks.trailer(film.name, film.year)) }
+                                            MiniChip("Reviews") { openExternalUrl(context, SearchLinks.reviews(film.name, film.year)) }
+                                        }
+                                    }
                                 }
                                 Row(
                                     modifier = Modifier
@@ -542,6 +568,23 @@ fun CardDetailScreen(
             }
         )
     }
+}
+
+@Composable
+private fun MiniChip(text: String, onClick: () -> Unit) {
+    val colors = LocalVaultColors.current
+    Text(
+        text = text,
+        color = colors.text,
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .bounceClick(0.94f) { onClick() }
+            .clip(RoundedCornerShape(999.dp))
+            .background(colors.elev)
+            .border(1.dp, colors.border, RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    )
 }
 
 @Composable

@@ -1,6 +1,8 @@
 package com.secondmind.app.data.local
 
 import android.content.Context
+import com.secondmind.app.data.movies.MovieInfo
+import com.secondmind.app.data.movies.MovieInfoStore
 import com.secondmind.app.data.remote.GeminiModels
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,7 +37,7 @@ data class UserSettings(
     val reelAudio: Boolean = true
 )
 
-class AppPreferences(context: Context) {
+class AppPreferences(context: Context) : MovieInfoStore {
     private val prefs = context.applicationContext.getSharedPreferences("second_mind_prefs", Context.MODE_PRIVATE)
 
     private val _settings = MutableStateFlow(load())
@@ -181,6 +183,26 @@ class AppPreferences(context: Context) {
             AiLogEntry(o.getLong("time"), o.getString("model"), o.getInt("code"), o.getLong("millis"), o.getString("note"))
         }
     }.getOrDefault(emptyList())
+
+    // --- Film pages and posters (looked up on Wikipedia, kept so each film is asked about once) ---
+
+    private val _movieInfo = MutableStateFlow(MovieInfo.fromJson(prefs.getString("movie_info", null)))
+    val movieInfo: StateFlow<Map<String, MovieInfo>> = _movieInfo.asStateFlow()
+
+    override fun get(key: String): MovieInfo? = _movieInfo.value[key]
+
+    @Synchronized
+    override fun put(info: MovieInfo) {
+        val updated = _movieInfo.value + (info.key to info)
+        val kept = if (updated.size > MovieInfo.MAX_KEPT) updated.values.sortedByDescending { it.checkedAt }.take(MovieInfo.MAX_KEPT).associateBy { it.key } else updated
+        prefs.edit().putString("movie_info", MovieInfo.toJson(kept.values)).apply()
+        _movieInfo.value = kept
+    }
+
+    fun clearMovieInfo() {
+        prefs.edit().remove("movie_info").apply()
+        _movieInfo.value = emptyMap()
+    }
 
     // --- Gemini usage counted on this phone (Google offers no "quota left" call) ---
 

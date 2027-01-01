@@ -50,6 +50,35 @@ class WikipediaClient(
         return null
     }
 
+    /**
+     * The poster in the article's info box. Wikipedia's picture search skips posters (they are not free pictures), but
+     * the article itself always shows one. Null when the article has none. Throws [IOException] when Wikipedia could not be reached.
+     */
+    fun infoboxPoster(title: String): String? {
+        if (title.isBlank()) return null
+        val url = "${baseUrl.trimEnd('/')}/w/api.php".toHttpUrl().newBuilder()
+            .addQueryParameter("action", "parse")
+            .addQueryParameter("format", "json")
+            .addQueryParameter("formatversion", "2")
+            .addQueryParameter("page", title.take(200))
+            .addQueryParameter("prop", "text")
+            .addQueryParameter("section", "0")
+            .addQueryParameter("redirects", "1")
+            .addQueryParameter("disablelimitreport", "1")
+            .addQueryParameter("disableeditsection", "1")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "Snag-Android/1.0 (personal second-memory app)")
+            .build()
+        http.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (response.code == 404) return null
+            if (!response.isSuccessful) throw IOException("Wikipedia answered ${response.code}")
+            return posterInArticle(text)
+        }
+    }
+
     private fun search(query: String): List<WikiPage> {
         val url = "${baseUrl.trimEnd('/')}/w/api.php".toHttpUrl().newBuilder()
             .addQueryParameter("action", "query")
@@ -75,6 +104,27 @@ class WikipediaClient(
     }
 
     companion object {
+        private val IMG_SRC = Regex("<img[^>]+src=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
+
+        /** The first picture of the info box in a parsed article (a JSON answer holding the page's HTML). */
+        fun posterInArticle(raw: String): String? {
+            val html = try {
+                JSONObject(raw).optJSONObject("parse")?.optString("text", "").orEmpty()
+            } catch (e: JSONException) {
+                ""
+            }
+            val box = html.indexOf("infobox")
+            if (box < 0) return null
+            for (m in IMG_SRC.findAll(html.substring(box))) {
+                var src = m.groupValues[1].replace("&amp;", "&")
+                if (src.startsWith("//")) src = "https:$src"
+                if (!src.startsWith("https://upload.wikimedia.org/")) continue
+                if (src.endsWith(".svg", true) || src.contains(".svg/", true)) continue
+                return src
+            }
+            return null
+        }
+
         private val FILM_WORDS = listOf("film", "movie", "television series", "tv series", "web series", "miniseries", "anime", "documentary", "series")
 
         /** Reads a search answer (pages as an array, or as an object keyed by page number). */

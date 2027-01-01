@@ -166,7 +166,7 @@ class LinkKindsTest {
 
     @Test
     fun aFilmWikipediaDoesNotHaveGetsAnImdbSearchNotAGuess() {
-        val movies = MovieLookup { name, _ -> MovieInfo.from(name, null, 1L) }
+        val movies = MovieLookup { name, _ -> MovieInfo(MovieInfo.keyOf(name), name, "", "", "", 1L) }
 
         val l = finder(movies).improve(card(VaultCategories.MOVIE, link("Seen", "MOVIE", desc = "2026 action comedy"))).links.single()
 

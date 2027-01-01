@@ -1,6 +1,5 @@
 package com.secondmind.app.data.movies
 
-import com.secondmind.app.data.remote.FilmInfo
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -15,32 +14,33 @@ data class MovieInfo(
     val posterUrl: String,
     val pageUrl: String,
     val blurb: String,
-    val checkedAt: Long
+    val checkedAt: Long,
+    /** Which poster search made this entry; an entry from an older search that found no poster is searched again at once. */
+    val version: Int = CURRENT_VERSION
 ) {
     val found: Boolean get() = pageUrl.isNotBlank()
+    val hasPoster: Boolean get() = posterUrl.isNotBlank()
 
     fun isStale(now: Long): Boolean = when {
         posterUrl.isNotBlank() -> false
+        version < CURRENT_VERSION -> true
         else -> now - checkedAt > RETRY_AFTER_MS
     }
 
     companion object {
-        const val RETRY_AFTER_MS = 3L * 24 * 60 * 60 * 1000
+        const val CURRENT_VERSION = 2
+        const val RETRY_AFTER_MS = 24L * 60 * 60 * 1000
         const val MAX_KEPT = 400
 
         /** The same film written two ways ("Om: Chapter 1", "om chapter 1") gives the same key. */
         fun keyOf(name: String): String = name.lowercase().replace(Regex("""[^\p{L}\p{M}\p{N}]+"""), "")
-
-        fun from(name: String, film: FilmInfo?, now: Long): MovieInfo =
-            if (film == null) MovieInfo(keyOf(name), name, "", "", "", now)
-            else MovieInfo(keyOf(name), film.title, film.posterUrl, film.pageUrl, film.blurb, now)
 
         fun toJson(all: Collection<MovieInfo>): String {
             val arr = JSONArray()
             all.sortedByDescending { it.checkedAt }.take(MAX_KEPT).forEach {
                 arr.put(
                     JSONObject().put("k", it.key).put("t", it.title).put("p", it.posterUrl)
-                        .put("u", it.pageUrl).put("b", it.blurb).put("c", it.checkedAt)
+                        .put("u", it.pageUrl).put("b", it.blurb).put("c", it.checkedAt).put("v", it.version)
                 )
             }
             return arr.toString()
@@ -59,7 +59,8 @@ data class MovieInfo(
                         posterUrl = o.optString("p", ""),
                         pageUrl = o.optString("u", ""),
                         blurb = o.optString("b", ""),
-                        checkedAt = o.optLong("c", 0L)
+                        checkedAt = o.optLong("c", 0L),
+                        version = o.optInt("v", 1)
                     )
                 }.associateBy { it.key }
             }.getOrDefault(emptyMap())

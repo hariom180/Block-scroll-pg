@@ -73,6 +73,9 @@ import com.secondmind.app.data.local.existingImageFiles
 import com.secondmind.app.ui.components.ImageGalleryRow
 import com.secondmind.app.ui.components.ImagePreviewDialog
 import coil.compose.AsyncImage
+import com.secondmind.app.data.art.ArtEntry
+import com.secondmind.app.data.art.LinkArt
+import com.secondmind.app.ui.components.ArtTile
 import com.secondmind.app.data.local.VaultItemWithLinks
 import com.secondmind.app.data.movies.MovieInfo
 import com.secondmind.app.data.movies.MovieNames
@@ -91,6 +94,7 @@ fun CardDetailScreen(
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
     movieInfo: Map<String, MovieInfo> = emptyMap(),
+    artCache: Map<String, ArtEntry> = emptyMap(),
     onReResearch: (newGuidance: String, newSummary: String, newImages: List<Uri>) -> Unit,
     onRetry: () -> Unit
 ) {
@@ -262,21 +266,23 @@ fun CardDetailScreen(
                         wrapper.links.sortedBy { it.sortOrder }.forEachIndexed { idx, link ->
                             // A film shows its own poster, with a trailer and a reviews shortcut.
                             val film = if (LinkTypes.of(link, item.category) == "MOVIE") MovieNames.parse(link.label, link.description) else null
-                            val poster = film?.let { movieInfo[MovieInfo.keyOf(it.name)]?.posterUrl }.orEmpty()
+                            val linkType = LinkTypes.of(link, item.category)
+                            val picture = LinkArt.imageFor(link, item.category, movieInfo, artCache)
+                            val hasTile = picture.isNotBlank() || linkType == "MOVIE" || linkType == "SONG" || linkType == "ANDROID_APP"
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                if (poster.isNotBlank()) {
-                                    AsyncImage(
-                                        model = poster,
-                                        contentDescription = link.label,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(width = 44.dp, height = 64.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(colors.elev)
+                                if (hasTile) {
+                                    ArtTile(
+                                        url = picture,
+                                        label = link.label,
+                                        modifier = Modifier.size(
+                                            width = if (linkType == "MOVIE") 44.dp else 54.dp,
+                                            height = if (linkType == "MOVIE") 64.dp else 54.dp
+                                        ),
+                                        corner = 10.dp
                                     )
                                 } else {
                                     Box(

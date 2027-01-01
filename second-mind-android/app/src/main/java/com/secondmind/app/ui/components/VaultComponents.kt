@@ -51,7 +51,9 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Mic
@@ -80,6 +82,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import coil.compose.AsyncImage
+import com.secondmind.app.data.art.ArtImage
 import com.secondmind.app.data.local.existingImageFiles
 import com.secondmind.app.data.local.ItemStatus
 import com.secondmind.app.data.local.VaultItemWithLinks
@@ -214,7 +217,8 @@ fun SmartActionCard(
     onSourceClick: () -> Unit,
     onTogglePin: () -> Unit,
     onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    art: List<ArtImage> = emptyList()
 ) {
     val colors = LocalVaultColors.current
     val item = wrapper.item
@@ -278,26 +282,33 @@ fun SmartActionCard(
             }
         }
 
-        // Title & 2-Line Utility Summary
-        Text(
-            text = item.title,
-            color = colors.text,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.3).sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        // Pictures (poster, cover, app icon) on the left, title and 2-line summary on the right.
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (art.isNotEmpty()) {
+                ArtStack(images = art, height = 76.dp, corner = 14.dp)
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = item.title,
+                    color = colors.text,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-        if (item.summary.isNotBlank()) {
-            Text(
-                text = item.summary,
-                color = colors.text2,
-                fontSize = 13.5.sp,
-                lineHeight = 19.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+                if (item.summary.isNotBlank()) {
+                    Text(
+                        text = item.summary,
+                        color = colors.text2,
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
+                        maxLines = if (art.isNotEmpty()) 3 else 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
 
         // Status Prompts (Needs API Key / Needs Context / Multi-Tool Pill)
@@ -464,7 +475,8 @@ fun GridVaultCard(
     wrapper: VaultItemWithLinks,
     onCardClick: () -> Unit,
     onPrimaryClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    art: List<ArtImage> = emptyList()
 ) {
     val colors = LocalVaultColors.current
     val item = wrapper.item
@@ -494,6 +506,8 @@ fun GridVaultCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().height(104.dp)
                 )
+            } else if (art.isNotEmpty()) {
+                ArtStack(images = art, height = 78.dp, corner = 14.dp)
             } else {
                 Icon(
                     imageVector = categoryIcon(item.category),
@@ -592,8 +606,8 @@ private fun SingleLineChips(
 val BottomBarHeight = 64.dp
 
 /**
- * Plain full-width bottom navigation: three tabs, the current one marked by a soft pill behind its icon.
- * The "+" button for a new save floats above it on the Vault tab only.
+ * Plain full-width bottom navigation: Home, Search and Library, the current one marked by a soft pill behind its icon.
+ * The "+" button for a new save floats above it on the Home tab only. Settings is a button at the top of Home.
  */
 @Composable
 fun BottomNavBar(
@@ -638,9 +652,9 @@ fun BottomNavBar(
                     .height(BottomBarHeight),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                NavBarItem("Vault", Icons.Rounded.Inventory2, selectedTab == 0, { onSelectTab(0) }, Modifier.weight(1f))
+                NavBarItem("Home", Icons.Rounded.Home, selectedTab == 0, { onSelectTab(0) }, Modifier.weight(1f))
                 NavBarItem("Search", Icons.Rounded.Search, selectedTab == 1, { onSelectTab(1) }, Modifier.weight(1f))
-                NavBarItem("Settings", Icons.Rounded.Tune, selectedTab == 2, { onSelectTab(2) }, Modifier.weight(1f))
+                NavBarItem("Library", Icons.Rounded.VideoLibrary, selectedTab == 2, { onSelectTab(2) }, Modifier.weight(1f))
             }
         }
     }

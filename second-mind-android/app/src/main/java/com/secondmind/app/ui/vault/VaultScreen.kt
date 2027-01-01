@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -68,8 +69,17 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.secondmind.app.data.movies.MovieEntry
-import com.secondmind.app.ui.movies.MoviesBanner
+import com.secondmind.app.data.art.ArtEntry
+import com.secondmind.app.data.art.LinkArt
+import com.secondmind.app.data.art.MediaEntry
+import com.secondmind.app.data.art.MediaKind
+import com.secondmind.app.data.art.MediaShelf
+import com.secondmind.app.data.movies.MovieInfo
+import com.secondmind.app.ui.library.MediaCell
+import com.secondmind.app.ui.library.kindIcon
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import com.secondmind.app.ui.components.GridVaultCard
 import com.secondmind.app.ui.components.ResearchingShimmerCard
 import com.secondmind.app.ui.components.SmartActionCard
@@ -87,8 +97,12 @@ fun VaultScreen(
     onTogglePin: (String, Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onQuickAdd: () -> Unit,
-    movies: List<MovieEntry> = emptyList(),
-    onOpenMovies: () -> Unit = {}
+    media: List<MediaEntry> = emptyList(),
+    movieInfo: Map<String, MovieInfo> = emptyMap(),
+    artCache: Map<String, ArtEntry> = emptyMap(),
+    onOpenSearch: () -> Unit = {},
+    onOpenMedia: (String) -> Unit = {},
+    onOpenLibrary: (MediaKind) -> Unit = {}
 ) {
     val colors = LocalVaultColors.current
     val context = LocalContext.current
@@ -98,18 +112,24 @@ fun VaultScreen(
     val readyItems = items.filter { it.item.status != ItemStatus.RESEARCHING && it.item.status != ItemStatus.PENDING }
     val filteredItems = if (selectedCategory == null) readyItems else readyItems.filter { it.item.category == selectedCategory }
 
-    // Home is three separate parts (pinned, recent, earlier) with the Movies wall's entry on top.
-    val showMovies = movies.isNotEmpty() && (selectedCategory == null || selectedCategory == VaultCategories.MOVIE)
-    val rows = remember(filteredItems, showMovies) {
+    // Home, top to bottom: pinned saves, the shelves with pictures (films, songs, apps, projects), recent saves, earlier saves.
+    val shelfKinds = when (selectedCategory) {
+        null -> listOf(MediaKind.MOVIE, MediaKind.SONG, MediaKind.APP, MediaKind.REPO)
+        VaultCategories.MOVIE -> listOf(MediaKind.MOVIE)
+        VaultCategories.SONG -> listOf(MediaKind.SONG)
+        VaultCategories.APP -> listOf(MediaKind.APP)
+        else -> emptyList()
+    }.filter { kind -> media.any { it.kind == kind } }
+    val rows = remember(filteredItems, shelfKinds) {
         val sections = HomeSections.of(filteredItems)
         buildList<HomeRow> {
-            if (showMovies) add(HomeRow.Movies)
             fun part(id: String, title: String, hint: String, icon: ImageVector, list: List<VaultItemWithLinks>) {
                 if (list.isEmpty()) return
                 add(HomeRow.Header(id, title, hint, list.size, icon))
                 list.forEach { add(HomeRow.Card(it)) }
             }
             part("pinned", "Pinned", "Kept at the top", Icons.Rounded.Bookmark, sections.pinned)
+            shelfKinds.forEach { add(HomeRow.Shelf(it)) }
             part("recent", "Recent", "Newest saves", Icons.Rounded.Schedule, sections.recent)
             part("earlier", "Earlier", "Everything older", Icons.Rounded.Inventory2, sections.earlier)
         }
@@ -121,11 +141,11 @@ fun VaultScreen(
             .background(colors.canvas)
             .statusBarsPadding()
     ) {
-        // Top Header: Snag mark and wordmark + layout and theme toggles
+        // Top bar: Snag mark and wordmark on the left; layout, theme and Settings buttons on the right.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -164,15 +184,7 @@ fun VaultScreen(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .bounceClick(0.88f) { onToggleLayout() }
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(colors.card)
-                        .border(1.dp, colors.border, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
+                TopButton(onToggleLayout) {
                     PopSwap(targetState = layout) { current ->
                         Icon(
                             imageVector = if (current == LayoutPreference.RICH_LIST) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
@@ -182,15 +194,7 @@ fun VaultScreen(
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .bounceClick(0.88f) { onToggleTheme() }
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(colors.card)
-                        .border(1.dp, colors.border, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
+                TopButton(onToggleTheme) {
                     PopSwap(targetState = colors.isDark) { dark ->
                         Icon(
                             imageVector = if (dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
@@ -200,7 +204,34 @@ fun VaultScreen(
                         )
                     }
                 }
+                TopButton(onOpenSettings) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Settings",
+                        tint = colors.text,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
+        }
+
+        // A search bar that opens the Search tab.
+        Row(
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 12.dp)
+                .bounceClick(0.98f) { onOpenSearch() }
+                .fillMaxWidth()
+                .height(46.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(colors.card)
+                .border(1.dp, colors.border, RoundedCornerShape(999.dp))
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.text2, modifier = Modifier.size(19.dp))
+            Text("Search your saves or ask AI", color = colors.text2, fontSize = 14.sp)
         }
 
         // Scrollable Category Filter Chips
@@ -312,10 +343,17 @@ fun VaultScreen(
                         }
                         itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
                             when (row) {
-                                is HomeRow.Movies -> MoviesBanner(movies, onOpenMovies, Modifier.animateItem())
+                                is HomeRow.Shelf -> MediaShelfRow(
+                                    kind = row.kind,
+                                    entries = MediaShelf.of(media, row.kind),
+                                    onOpen = onOpenMedia,
+                                    onSeeAll = { onOpenLibrary(row.kind) },
+                                    modifier = Modifier.animateItem()
+                                )
                                 is HomeRow.Header -> SectionHeader(row, Modifier.animateItem())
                                 is HomeRow.Card -> SmartActionCard(
                                     wrapper = row.wrapper,
+                                    art = LinkArt.forItem(row.wrapper, movieInfo, artCache),
                                     modifier = Modifier
                                         .animateItem()
                                         .staggerIn(row.wrapper.item.id, researchingItems.size + index),
@@ -357,10 +395,17 @@ fun VaultScreen(
                             span = { _, row -> if (row is HomeRow.Card) GridItemSpan(1) else GridItemSpan(2) }
                         ) { index, row ->
                             when (row) {
-                                is HomeRow.Movies -> MoviesBanner(movies, onOpenMovies, Modifier.animateItem())
+                                is HomeRow.Shelf -> MediaShelfRow(
+                                    kind = row.kind,
+                                    entries = MediaShelf.of(media, row.kind),
+                                    onOpen = onOpenMedia,
+                                    onSeeAll = { onOpenLibrary(row.kind) },
+                                    modifier = Modifier.animateItem()
+                                )
                                 is HomeRow.Header -> SectionHeader(row, Modifier.animateItem())
                                 is HomeRow.Card -> GridVaultCard(
                                     wrapper = row.wrapper,
+                                    art = LinkArt.forItem(row.wrapper, movieInfo, artCache),
                                     modifier = Modifier
                                         .animateItem()
                                         .staggerIn(row.wrapper.item.id, researchingItems.size + index),
@@ -381,12 +426,12 @@ fun VaultScreen(
 
 private enum class VaultMode { EMPTY, LIST, GRID }
 
-/** What the Home list shows, top to bottom: the Movies entry, then each part's heading followed by its saves. */
+/** What the Home list shows, top to bottom: each part's heading followed by its saves, with the picture shelves between them. */
 private sealed interface HomeRow {
     val key: String
 
-    object Movies : HomeRow {
-        override val key: String = "movies-banner"
+    data class Shelf(val kind: MediaKind) : HomeRow {
+        override val key: String get() = "shelf-${kind.name}"
     }
 
     data class Header(val id: String, val title: String, val hint: String, val count: Int, val icon: ImageVector) : HomeRow {
@@ -425,5 +470,73 @@ private fun SectionHeader(header: HomeRow.Header, modifier: Modifier = Modifier)
         }
         Spacer(modifier = Modifier.weight(1f))
         Text(header.hint, color = colors.text2, fontSize = 11.5.sp)
+    }
+}
+
+@Composable
+private fun TopButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    val colors = LocalVaultColors.current
+    Box(
+        modifier = Modifier
+            .bounceClick(0.88f) { onClick() }
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(colors.card)
+            .border(1.dp, colors.border, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
+}
+
+/** One shelf of pictures on Home: posters, covers, icons. Tap a picture for its sheet; "See all" opens the Library there. */
+@Composable
+private fun MediaShelfRow(
+    kind: MediaKind,
+    entries: List<MediaEntry>,
+    onOpen: (String) -> Unit,
+    onSeeAll: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalVaultColors.current
+    val width = when (kind) {
+        MediaKind.MOVIE -> 104.dp
+        MediaKind.SONG -> 124.dp
+        else -> 72.dp
+    }
+    Column(modifier = modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(kindIcon(kind), contentDescription = null, tint = colors.text2, modifier = Modifier.size(18.dp))
+            Text(kind.label, color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp)
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(colors.elev)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text("${entries.size}", color = colors.text2, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Row(
+                modifier = Modifier.bounceClick(0.94f) { onSeeAll() },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("See all", color = colors.aiText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.aiText, modifier = Modifier.size(16.dp))
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(entries.take(12), key = { it.id }) { entry ->
+                MediaCell(
+                    entry = entry,
+                    modifier = Modifier.width(width).bounceClick(0.95f) { onOpen(entry.id) },
+                    showSubtitle = kind == MediaKind.SONG || kind == MediaKind.MOVIE
+                )
+            }
+        }
     }
 }

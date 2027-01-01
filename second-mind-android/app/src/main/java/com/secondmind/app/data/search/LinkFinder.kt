@@ -1,5 +1,6 @@
 package com.secondmind.app.data.search
 
+import com.secondmind.app.data.art.SongLookup
 import com.secondmind.app.data.local.ResolvedLinkEntity
 import com.secondmind.app.data.local.UserSettings
 import com.secondmind.app.data.local.VaultCategories
@@ -46,6 +47,17 @@ object LinkTypes {
         return declared.ifEmpty { "WEBSITE" }
     }
 
+    /** An address that opens one YouTube video (not a search or a channel). */
+    fun isYoutubeVideo(url: String): Boolean {
+        val host = hostOf(url)
+        val u = runCatching { URI(url.trim()) }.getOrNull() ?: return false
+        if (host == "youtu.be") return u.path.orEmpty().trim('/').length >= 6
+        if (host == "youtube.com" || host.endsWith(".youtube.com")) {
+            return u.path.orEmpty() == "/watch" && u.rawQuery.orEmpty().split('&').any { it.startsWith("v=") && it.length > 4 }
+        }
+        return false
+    }
+
     /** A film link that already goes to a film's own page (Wikipedia, or a title page on IMDb): nothing to fix. */
     fun isTrustedMoviePage(url: String): Boolean {
         if (hostIs(url, "wikipedia.org")) return true
@@ -69,6 +81,7 @@ class LinkFinder(
     private val github: GitHubClient? = null,
     private val movies: MovieLookup? = null,
     private val probe: PageProbe = NoProbe,
+    private val songs: SongLookup? = null,
     private val settings: () -> UserSettings
 ) {
     private class Session(val key: String, val category: String, val source: String) {
@@ -78,6 +91,8 @@ class LinkFinder(
         var githubCalls = MAX_GITHUB
         var movieLookups = MAX_MOVIES
         var moviesStopped = false
+        var songLookups = MAX_SONGS
+        var songsStopped = false
         fun canSearch() = searches > 0 && !tavilyStopped
     }
 
@@ -106,10 +121,19 @@ class LinkFinder(
         }
     }
 
+    /** For saves made before songs got a YouTube video: only the song links that are not a video yet are redone. */
+    fun repairSongLinks(links: List<ResolvedLinkEntity>, category: String): List<ResolvedLinkEntity> {
+        val s = Session("", category, "")
+        return links.map {
+            if (LinkTypes.of(it, category) == "SONG" && !LinkTypes.isYoutubeVideo(it.url)) songLink(it, s) else it
+        }
+    }
+
     private fun improveOne(link: ResolvedLinkEntity, s: Session): ResolvedLinkEntity {
         val type = LinkTypes.of(link, s.category)
         if (type == "SOURCE") return link
         if (type == "MOVIE") return if (LinkTypes.isTrustedMoviePage(link.url)) link else movieLink(link, s)
+        if (type == "SONG") return if (LinkTypes.isYoutubeVideo(link.url)) link.copy(entityType = "SONG") else songLink(link, s)
         if (link.isVerified) return link
         // A Maps search finds a place by name better than a guessed address does, and costs nothing.
         if (type == "PLACE") return link.copy(url = SearchLinks.maps(link.label), isVerified = false)
@@ -191,11 +215,42 @@ class LinkFinder(
         )
     }
 
-    // ---- Tools, apps, songs, products ----
+    // ---- Songs ----
+
+    /** A song goes to its YouTube video. If the video cannot be found a YouTube search is kept (never marked verified). */
+    private fun songLink(link: ResolvedLinkEntity, s: Session): ResolvedLinkEntity {
+        val label = link.label.trim()
+        val lookup = songs
+        if (lookup != null && s.songLookups > 0 && !s.songsStopped && label.isNotEmpty()) {
+            s.songLookups--
+            try {
+                val found = lookup.find(label)
+                if (found != null && found.linkUrl.isNotBlank()) {
+                    return link.copy(
+                        url = found.linkUrl,
+                        entityType = "SONG",
+                        isVerified = true,
+                        ctaLabel = "Play on YouTube",
+                        description = link.description.ifBlank { found.subtitle }
+                    )
+                }
+            } catch (e: IOException) {
+                s.songsStopped = true
+            }
+        }
+        return link.copy(
+            url = SearchLinks.youtube(label.ifBlank { link.label }),
+            entityType = "SONG",
+            isVerified = false,
+            ctaLabel = "Search on YouTube"
+        )
+    }
+
+    // ---- Tools, apps, products ----
 
     private fun addressed(link: ResolvedLinkEntity, type: String, s: Session): ResolvedLinkEntity {
         val realAddress = !SearchLinks.isAnySearch(link.url)
-        val openDomain = type != "ANDROID_APP" && type != "SONG"
+        val openDomain = type != "ANDROID_APP"
         var dead = false
 
         if (realAddress && (openDomain || LinkTypes.isPlayAppPage(link.url))) {
@@ -224,18 +279,16 @@ class LinkFinder(
 
     private fun queryFor(type: String, label: String): String = when (type) {
         "ANDROID_APP" -> "$label Android app"
-        "SONG" -> "$label song"
         else -> "$label official website"
     }
 
     private fun domainsFor(type: String): List<String> = when (type) {
         "ANDROID_APP" -> listOf("play.google.com")
-        "SONG" -> listOf("open.spotify.com", "music.youtube.com")
         else -> emptyList()
     }
 
     private fun pick(link: ResolvedLinkEntity, type: String, hits: List<WebHit>): WebHit? {
-        val restricted = type == "ANDROID_APP" || type == "SONG"
+        val restricted = type == "ANDROID_APP"
         return hits.firstOrNull { hit ->
             (restricted || !isNotOfficial(hit.host)) && nameMatches(link.label, hit) && (restricted || isOwnSite(link.label, hit))
         }
@@ -248,6 +301,7 @@ class LinkFinder(
         const val MAX_PROBES = 8
         const val MAX_GITHUB = 10
         const val MAX_MOVIES = 12
+        const val MAX_SONGS = 12
 
         /** Hosts that talk about a tool but are never its own page. */
         private val NOT_OFFICIAL = listOf(

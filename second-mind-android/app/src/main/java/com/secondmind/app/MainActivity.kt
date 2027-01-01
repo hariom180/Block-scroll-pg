@@ -58,7 +58,11 @@ import com.secondmind.app.ui.theme.SecondMindTheme
 import com.secondmind.app.ui.search.SearchRequest
 import android.content.Intent
 import com.secondmind.app.ui.vault.VaultScreen
-import com.secondmind.app.ui.movies.MoviesScreen
+import com.secondmind.app.ui.library.LibraryScreen
+import com.secondmind.app.ui.library.MediaSheetHost
+import com.secondmind.app.data.art.LinkArt
+import com.secondmind.app.data.art.MediaKind
+import com.secondmind.app.data.art.MediaShelf
 import com.secondmind.app.data.movies.MovieShelf
 import com.secondmind.app.data.local.ItemStatus
 import com.secondmind.app.data.search.LinkTypes
@@ -118,21 +122,32 @@ class MainActivity : ComponentActivity() {
             var openedCardId by remember { mutableStateOf<String?>(null) }
             var showQuickAddSheet by remember { mutableStateOf(false) }
             var searchRequest by remember { mutableStateOf<SearchRequest?>(null) }
-            var moviesOpen by remember { mutableStateOf(false) }
-            var movieSheetKey by remember { mutableStateOf<String?>(null) }
-            var fetchingPosters by remember { mutableStateOf(false) }
+            var settingsOpen by remember { mutableStateOf(false) }
+            var libraryKind by remember { mutableStateOf(MediaKind.MOVIE) }
+            var selectedMediaId by remember { mutableStateOf<String?>(null) }
+            var fetchingPictures by remember { mutableStateOf(false) }
+            var pictureRetry by remember { mutableIntStateOf(0) }
             val movieInfo by prefs.movieInfo.collectAsState()
+            val artCache by prefs.artCache.collectAsState()
             val movies = remember(items, movieInfo) { MovieShelf.build(items, movieInfo) }
+            val media = remember(items, movieInfo, artCache) { MediaShelf.build(items, movieInfo, artCache) }
+            val selectedMedia = media.firstOrNull { it.id == selectedMediaId }
 
-            // Posters: each film is looked up once (Wikipedia, no key) and remembered on the phone.
+            // Pictures: each film (IMDb, Wikipedia, Apple), song (Apple cover + YouTube video) and app (Play Store icon)
+            // is looked up once and remembered on the phone.
             val movieKeys = movies.map { it.key }
-            LaunchedEffect(movieKeys) {
+            val artRequests = remember(items) { LinkArt.requests(items) }
+            LaunchedEffect(movieKeys, artRequests.map { it.key }, pictureRetry) {
                 val now = System.currentTimeMillis()
-                val todo = movies.filter { m -> prefs.movieInfo.value[m.key]?.isStale(now) != false }
-                if (todo.isEmpty()) return@LaunchedEffect
-                fetchingPosters = true
-                withContext(Dispatchers.IO) { runCatching { app.container.posters.ensure(MovieShelf.requests(todo)) } }
-                fetchingPosters = false
+                val filmsTodo = movies.filter { m -> prefs.movieInfo.value[m.key]?.isStale(now) != false }
+                val artTodo = artRequests.filter { r -> prefs.artCache.value[r.key]?.isStale(now) != false }
+                if (filmsTodo.isEmpty() && artTodo.isEmpty()) return@LaunchedEffect
+                fetchingPictures = true
+                withContext(Dispatchers.IO) {
+                    runCatching { app.container.posters.ensure(MovieShelf.requests(filmsTodo)) }
+                    runCatching { app.container.art.ensure(artTodo) }
+                }
+                fetchingPictures = false
             }
 
             // Saves made before films had their own pages: send their film links to the film's page, once.
@@ -152,12 +167,29 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // Saves made before songs had a YouTube video: send their song links to the video, once.
+            val songsToFix = items.filter { w ->
+                w.item.status == ItemStatus.READY &&
+                    w.links.any { LinkTypes.of(it, w.item.category) == "SONG" && !LinkTypes.isYoutubeVideo(it.url) }
+            }
+            LaunchedEffect(songsToFix.map { it.item.id }) {
+                if (songsToFix.isEmpty()) return@LaunchedEffect
+                withContext(Dispatchers.IO) {
+                    for (w in songsToFix) {
+                        runCatching {
+                            val fixed = app.container.linkFinder.repairSongLinks(w.links, w.item.category)
+                            if (fixed != w.links) repo.replaceItemAndLinks(w.item, fixed)
+                        }
+                    }
+                }
+            }
+
             val link by pendingLink
             LaunchedEffect(link) {
                 val l = link ?: return@LaunchedEffect
                 openedCardId = null
-                moviesOpen = false
-                movieSheetKey = null
+                settingsOpen = false
+                selectedMediaId = null
                 if (l.action == "save") {
                     showQuickAddSheet = true
                 } else {
@@ -185,11 +217,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            BackHandler(enabled = showQuickAddSheet || openedCardId != null || moviesOpen) {
+            BackHandler(enabled = showQuickAddSheet || selectedMediaId != null || openedCardId != null || settingsOpen) {
                 if (showQuickAddSheet) showQuickAddSheet = false
+                else if (selectedMediaId != null) selectedMediaId = null
                 else if (openedCardId != null) openedCardId = null
-                else if (movieSheetKey != null) movieSheetKey = null
-                else if (moviesOpen) moviesOpen = false
+                else if (settingsOpen) settingsOpen = false
             }
 
             SecondMindTheme(themePreference = settings.theme) {
@@ -207,11 +239,11 @@ class MainActivity : ComponentActivity() {
                 ) {
                     // Every screen change (tab to tab, opening / closing a card) is animated.
                     AnimatedContent(
-                        targetState = Dest(selectedTab, openedCardId, moviesOpen),
+                        targetState = Dest(selectedTab, openedCardId, settingsOpen),
                         modifier = Modifier.fillMaxSize(),
                         contentKey = { it.key },
                         transitionSpec = {
-                            // Screens stack: tab, then the Movies wall, then an opened card.
+                            // Screens stack: a tab, then Settings, then an opened card.
                             val opening = targetState.depth > initialState.depth
                             val closing = targetState.depth < initialState.depth
                             when {
@@ -259,6 +291,7 @@ class MainActivity : ComponentActivity() {
                                     CardDetailScreen(
                                         wrapper = wrapper,
                                         movieInfo = movieInfo,
+                                        artCache = artCache,
                                         onBack = { openedCardId = null },
                                         onTogglePin = {
                                             scope.launch { repo.togglePin(wrapper.item.id, wrapper.item.isPinned) }
@@ -277,15 +310,39 @@ class MainActivity : ComponentActivity() {
                                         onRetry = { scope.launch { repo.retry(wrapper.item.id) } }
                                     )
                                 }
-                            } else if (dest.movies) {
-                                MoviesScreen(
-                                    movies = movies,
-                                    fetching = fetchingPosters,
-                                    selectedKey = movieSheetKey,
-                                    onSelect = { movieSheetKey = it },
-                                    onBack = { movieSheetKey = null; moviesOpen = false },
-                                    onOpenSave = { id -> movieSheetKey = null; openedCardId = id },
-                                    onTogglePin = { id, pinned -> scope.launch { repo.togglePin(id, pinned) } }
+                            } else if (dest.settings) {
+                                SettingsScreen(
+                                    settings = settings,
+                                    onSaveApiKey = {
+                                        prefs.setGeminiApiKey(it)
+                                        scope.launch { repo.retryWaiting() }
+                                    },
+                                    onTestApiKey = { key, model -> gemini.testApiKey(key, model) },
+                                    onSelectModel = { prefs.setGeminiModel(it) },
+                                    onSetCustomModel = { prefs.setCustomModel(it) },
+                                    onToggleReelAudio = { prefs.setReelAudio(it) },
+                                    onUpdateYtDlp = { app.container.audioFetcher.update() },
+                                    onSaveTavily = { prefs.setTavilyApiKey(it) },
+                                    onTestTavily = { key -> app.container.tavily.test(key) },
+                                    onSaveBackup = { id, token -> prefs.setBackupAi(id, token) },
+                                    onTestBackup = { id, token -> app.container.backupAi.test(id, token) },
+                                    onToggleBackupFirst = { prefs.setBackupFirst(it) },
+                                    onSelectTheme = { prefs.setTheme(it) },
+                                    onSelectLayout = { prefs.setDefaultLayout(it) },
+                                    onSelectAskLimit = { prefs.setAiAskLimit(it) },
+                                    onToggleAutoSave = { prefs.setAutoSaveCountdown(it) },
+                                    onToggleScreenshotPrompt = { on ->
+                                        prefs.setScreenshotPrompt(on)
+                                        if (on) ScreenshotWatcher.schedule(applicationContext) else ScreenshotWatcher.cancel(applicationContext)
+                                    },
+                                    onExportJson = { repo.exportVaultJson(items) },
+                                    onImportJson = { raw -> repo.importVaultJson(raw) },
+                                    onClearAll = { scope.launch { repo.clearAll(); prefs.clearMovieInfo(); prefs.clearArt() } },
+                                    savesWithoutSearchWords = app.container.searchImprover.pending(items).size,
+                                    onImproveSearch = { progress -> app.container.searchImprover.run(items, progress) },
+                                    aiLog = aiLog,
+                                    usage = usage,
+                                    onBack = { settingsOpen = false }
                                 )
                             } else {
                                 when (dest.tab) {
@@ -306,10 +363,14 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onOpenDetail = { openedCardId = it },
                                         onTogglePin = { id, pinned -> scope.launch { repo.togglePin(id, pinned) } },
-                                        onOpenSettings = { selectedTab = 2 },
+                                        onOpenSettings = { settingsOpen = true },
                                         onQuickAdd = { showQuickAddSheet = true },
-                                        movies = movies,
-                                        onOpenMovies = { moviesOpen = true }
+                                        media = media,
+                                        movieInfo = movieInfo,
+                                        artCache = artCache,
+                                        onOpenSearch = { selectedTab = 1 },
+                                        onOpenMedia = { selectedMediaId = it },
+                                        onOpenLibrary = { kind -> libraryKind = kind; selectedTab = 2 }
                                     )
                                     1 -> SearchScreen(
                                         allItems = items,
@@ -318,7 +379,7 @@ class MainActivity : ComponentActivity() {
                                         onRemoveRecent = { prefs.removeRecentSearch(it) },
                                         onOpenDetail = { openedCardId = it },
                                         onTogglePin = { id, pinned -> scope.launch { repo.togglePin(id, pinned) } },
-                                        onOpenSettings = { selectedTab = 2 },
+                                        onOpenSettings = { settingsOpen = true },
                                         hasApiKey = settings.geminiApiKey.isNotBlank() || (settings.backupAccountId.isNotBlank() && settings.backupApiToken.isNotBlank()),
                                         askLimit = settings.aiAskLimit,
                                         asksToday = usage.asksToday(),
@@ -332,37 +393,18 @@ class MainActivity : ComponentActivity() {
                                         request = searchRequest,
                                         onRequestConsumed = { searchRequest = null }
                                     )
-                                    else -> SettingsScreen(
-                                        settings = settings,
-                                        onSaveApiKey = {
-                                            prefs.setGeminiApiKey(it)
-                                            scope.launch { repo.retryWaiting() }
+                                    else -> LibraryScreen(
+                                        media = media,
+                                        kind = libraryKind,
+                                        onKind = { libraryKind = it },
+                                        fetching = fetchingPictures,
+                                        onRefresh = {
+                                            // Forget the "nothing found" answers (found pictures stay) and look again.
+                                            prefs.clearMovieInfoWithoutPoster()
+                                            prefs.clearArtWithoutPicture()
+                                            pictureRetry++
                                         },
-                                        onTestApiKey = { key, model -> gemini.testApiKey(key, model) },
-                                        onSelectModel = { prefs.setGeminiModel(it) },
-                                        onSetCustomModel = { prefs.setCustomModel(it) },
-                                        onToggleReelAudio = { prefs.setReelAudio(it) },
-                                        onUpdateYtDlp = { app.container.audioFetcher.update() },
-                                        onSaveTavily = { prefs.setTavilyApiKey(it) },
-                                        onTestTavily = { key -> app.container.tavily.test(key) },
-                                        onSaveBackup = { id, token -> prefs.setBackupAi(id, token) },
-                                        onTestBackup = { id, token -> app.container.backupAi.test(id, token) },
-                                        onToggleBackupFirst = { prefs.setBackupFirst(it) },
-                                        onSelectTheme = { prefs.setTheme(it) },
-                                        onSelectLayout = { prefs.setDefaultLayout(it) },
-                                        onSelectAskLimit = { prefs.setAiAskLimit(it) },
-                                        onToggleAutoSave = { prefs.setAutoSaveCountdown(it) },
-                                        onToggleScreenshotPrompt = { on ->
-                                            prefs.setScreenshotPrompt(on)
-                                            if (on) ScreenshotWatcher.schedule(applicationContext) else ScreenshotWatcher.cancel(applicationContext)
-                                        },
-                                        onExportJson = { repo.exportVaultJson(items) },
-                                        onImportJson = { raw -> repo.importVaultJson(raw) },
-                                        onClearAll = { scope.launch { repo.clearAll(); prefs.clearMovieInfo() } },
-                                        savesWithoutSearchWords = app.container.searchImprover.pending(items).size,
-                                        onImproveSearch = { progress -> app.container.searchImprover.run(items, progress) },
-                                        aiLog = aiLog,
-                                        usage = usage
+                                        onSelect = { selectedMediaId = it }
                                     )
                                 }
                             }
@@ -371,7 +413,7 @@ class MainActivity : ComponentActivity() {
 
                     // The dock slides away when a card is open and back when you return.
                     AnimatedVisibility(
-                        visible = openedCardId == null && !moviesOpen,
+                        visible = openedCardId == null && !settingsOpen,
                         modifier = Modifier.align(Alignment.BottomCenter),
                         enter = slideInVertically(tween(Motion.Long, easing = Motion.Emphasized)) { it } +
                             fadeIn(tween(Motion.Medium)),
@@ -385,6 +427,14 @@ class MainActivity : ComponentActivity() {
                             onFabClick = { showQuickAddSheet = true }
                         )
                     }
+
+                    // The sheet for a film, song, app or project tapped on Home or in the Library.
+                    MediaSheetHost(
+                        entry = selectedMedia,
+                        onDismiss = { selectedMediaId = null },
+                        onOpenSave = { id -> selectedMediaId = null; openedCardId = id },
+                        onTogglePin = { id, pinned -> scope.launch { repo.togglePin(id, pinned) } }
+                    )
 
                     // In-App Quick Add Compound Sheet: dimmed backdrop fades, sheet slides up.
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -442,10 +492,10 @@ class MainActivity : ComponentActivity() {
 /** An outside command: [action] is ask, search or save. */
 private data class DeepLink(val id: Long, val action: String, val text: String)
 
-/** Where the user is: a tab, or a card opened on top of a tab. */
-private data class Dest(val tab: Int, val detailId: String?, val movies: Boolean = false) {
-    val key: String get() = detailId?.let { "detail:$it" } ?: if (movies) "movies" else "tab:$tab"
+/** Where the user is: a tab, Settings opened over a tab, or a card opened on top. */
+private data class Dest(val tab: Int, val detailId: String?, val settings: Boolean = false) {
+    val key: String get() = detailId?.let { "detail:$it" } ?: if (settings) "settings" else "tab:$tab"
 
-    /** How far in the screen is: 0 a tab, 1 the Movies wall, 2 an opened card. */
-    val depth: Int get() = if (detailId != null) 2 else if (movies) 1 else 0
+    /** How far in the screen is: 0 a tab, 1 Settings, 2 an opened card. */
+    val depth: Int get() = if (detailId != null) 2 else if (settings) 1 else 0
 }

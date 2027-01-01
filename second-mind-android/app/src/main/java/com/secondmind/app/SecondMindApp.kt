@@ -4,6 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import okhttp3.OkHttpClient
+import com.secondmind.app.data.art.ArtService
 import com.secondmind.app.data.local.AppDatabase
 import com.secondmind.app.data.local.AppPreferences
 import com.secondmind.app.data.media.AudioFetcher
@@ -12,6 +13,10 @@ import com.secondmind.app.data.remote.BackupAiClient
 import com.secondmind.app.data.remote.GeminiResearchClient
 import com.secondmind.app.data.remote.GitHubClient
 import com.secondmind.app.data.remote.HttpPageProbe
+import com.secondmind.app.data.remote.ImdbClient
+import com.secondmind.app.data.remote.ItunesClient
+import com.secondmind.app.data.remote.PlayStoreClient
+import com.secondmind.app.data.remote.YouTubeClient
 import com.secondmind.app.data.remote.TavilyClient
 import com.secondmind.app.data.remote.WikipediaClient
 import com.secondmind.app.data.movies.PosterService
@@ -36,12 +41,15 @@ class AppContainer(app: Application) {
         onLog = preferences::addAiLog
     )
     val github: GitHubClient = GitHubClient(onLog = preferences::addAiLog)
-    val posters: PosterService = PosterService(WikipediaClient(), preferences)
+    private val itunes = ItunesClient()
+    val posters: PosterService = PosterService(WikipediaClient(), preferences, imdb = ImdbClient(), itunes = itunes)
+    val art: ArtService = ArtService(itunes, YouTubeClient(), PlayStoreClient(), preferences)
     val linkFinder: LinkFinder = LinkFinder(
         tavily,
         github = github,
         movies = posters,
-        probe = HttpPageProbe()
+        probe = HttpPageProbe(),
+        songs = art
     ) { preferences.settings.value }
     val aiSearch: AiSearchEngine = AiSearchEngine(
         client = geminiClient,

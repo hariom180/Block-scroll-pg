@@ -4,7 +4,7 @@ import java.net.URI
 import java.net.URLEncoder
 
 /**
- * Links that always work because they are searches, not guesses: a Maps search, a Play Store search, a Spotify search.
+ * Links that always work because they are searches, not guesses: a Maps search, a Play Store search, a YouTube search.
  * They are never marked "verified".
  */
 object SearchLinks {
@@ -14,6 +14,10 @@ object SearchLinks {
     fun maps(q: String) = "https://www.google.com/maps/search/?api=1&query=${enc(q)}"
     fun playStore(q: String) = "https://play.google.com/store/search?q=${enc(q)}&c=apps"
     fun spotify(q: String) = "https://open.spotify.com/search/${enc(q)}"
+    fun youtube(q: String) = "https://www.youtube.com/results?search_query=${enc(q)}"
+    fun wikipedia(q: String) = "https://en.wikipedia.org/wiki/Special:Search?search=${enc(q)}"
+    fun favicon(host: String) = "https://www.google.com/s2/favicons?domain=${enc(host)}&sz=128"
+    fun githubAvatar(owner: String) = "https://github.com/${enc(owner)}.png?size=160"
 
     fun github(q: String) = "https://github.com/search?q=${enc(q)}&type=repositories"
     fun imdb(q: String) = "https://www.imdb.com/find/?q=${enc(q)}&s=tt"
@@ -24,7 +28,7 @@ object SearchLinks {
     fun forType(entityType: String, label: String): String = when (entityType.uppercase()) {
         "PLACE" -> maps(label)
         "ANDROID_APP" -> playStore(label)
-        "SONG" -> spotify(label)
+        "SONG" -> youtube(label)
         "GITHUB" -> github(label)
         "MOVIE" -> imdb(label)
         else -> google(label)
@@ -39,6 +43,7 @@ object SearchLinks {
             val path = u.path.orEmpty()
             (host == "play.google.com" && path.startsWith("/store/search")) ||
                 (host == "open.spotify.com" && path.startsWith("/search")) ||
+                (host == "youtube.com" && path.startsWith("/results")) ||
                 (host == "github.com" && path.startsWith("/search")) ||
                 (host == "imdb.com" && path.startsWith("/find")) ||
                 (host == "google.com" && path.startsWith("/maps/search"))

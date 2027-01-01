@@ -109,7 +109,7 @@ class LinkFinderTest {
         val out = finder.improve(card(link("VN Video Editor", "ANDROID_APP"), link("Lofi Beat", "SONG"), link("Example", "WEBSITE", real)))
 
         assertEquals(SearchLinks.playStore("VN Video Editor"), out.links[0].url)
-        assertEquals(SearchLinks.spotify("Lofi Beat"), out.links[1].url)
+        assertEquals(SearchLinks.youtube("Lofi Beat"), out.links[1].url)
         assertEquals(real, out.links[2].url) // a real address from the AI is left as it was
         assertTrue(out.links.none { it.isVerified })
         assertEquals(0, server.requestCount)

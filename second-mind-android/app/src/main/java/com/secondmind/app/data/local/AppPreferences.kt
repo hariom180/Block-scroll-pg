@@ -1,6 +1,8 @@
 package com.secondmind.app.data.local
 
 import android.content.Context
+import com.secondmind.app.data.art.ArtEntry
+import com.secondmind.app.data.art.ArtStore
 import com.secondmind.app.data.movies.MovieInfo
 import com.secondmind.app.data.movies.MovieInfoStore
 import com.secondmind.app.data.remote.GeminiModels
@@ -37,7 +39,7 @@ data class UserSettings(
     val reelAudio: Boolean = true
 )
 
-class AppPreferences(context: Context) : MovieInfoStore {
+class AppPreferences(context: Context) : MovieInfoStore, ArtStore {
     private val prefs = context.applicationContext.getSharedPreferences("second_mind_prefs", Context.MODE_PRIVATE)
 
     private val _settings = MutableStateFlow(load())
@@ -199,9 +201,45 @@ class AppPreferences(context: Context) : MovieInfoStore {
         _movieInfo.value = kept
     }
 
+    /** Forgets the films that have no poster (so they are searched again); films with a poster stay. */
+    @Synchronized
+    fun clearMovieInfoWithoutPoster() {
+        val kept = _movieInfo.value.filterValues { it.hasPoster }
+        prefs.edit().putString("movie_info", MovieInfo.toJson(kept.values)).apply()
+        _movieInfo.value = kept
+    }
+
     fun clearMovieInfo() {
         prefs.edit().remove("movie_info").apply()
         _movieInfo.value = emptyMap()
+    }
+
+    // --- Song covers + YouTube videos and app icons (found once, kept so each is asked about once) ---
+
+    private val _art = MutableStateFlow(ArtEntry.fromJson(prefs.getString("art_cache", null)))
+    val artCache: StateFlow<Map<String, ArtEntry>> = _art.asStateFlow()
+
+    override fun art(key: String): ArtEntry? = _art.value[key]
+
+    @Synchronized
+    override fun putArt(entry: ArtEntry) {
+        val updated = _art.value + (entry.key to entry)
+        val kept = if (updated.size > ArtEntry.MAX_KEPT) updated.values.sortedByDescending { it.checkedAt }.take(ArtEntry.MAX_KEPT).associateBy { it.key } else updated
+        prefs.edit().putString("art_cache", ArtEntry.toJson(kept.values)).apply()
+        _art.value = kept
+    }
+
+    /** Forgets songs and apps that have no picture or no video yet (so they are searched again). */
+    @Synchronized
+    fun clearArtWithoutPicture() {
+        val kept = _art.value.filterValues { it.complete }
+        prefs.edit().putString("art_cache", ArtEntry.toJson(kept.values)).apply()
+        _art.value = kept
+    }
+
+    fun clearArt() {
+        prefs.edit().remove("art_cache").apply()
+        _art.value = emptyMap()
     }
 
     // --- Gemini usage counted on this phone (Google offers no "quota left" call) ---

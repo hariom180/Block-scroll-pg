@@ -135,7 +135,8 @@ fun SettingsScreen(
     savesWithoutSearchWords: Int,
     onImproveSearch: suspend ((Int, Int) -> Unit) -> SearchImprover.Outcome,
     aiLog: List<AiLogEntry>,
-    usage: GeminiUsageState
+    usage: GeminiUsageState,
+    onBack: (() -> Unit)? = null
 ) {
     var advanced by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = advanced) { advanced = false }
@@ -282,13 +283,28 @@ private fun SettingsMainPage(
             .statusBarsPadding()
     ) {
         item {
-            Text(
-                text = "Settings",
-                color = colors.text,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.5).sp
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (onBack != null) {
+                    Box(
+                        modifier = Modifier
+                            .bounceClick(0.88f) { onBack() }
+                            .size(40.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(colors.card)
+                            .border(1.dp, colors.border, androidx.compose.foundation.shape.CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = colors.text, modifier = Modifier.size(19.dp))
+                    }
+                }
+                Text(
+                    text = "Settings",
+                    color = colors.text,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp
+                )
+            }
         }
 
         // 1. Connect Your Own Gemini API Key (Hero Card for MVP)
@@ -621,7 +637,7 @@ private fun SettingsMainPage(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Snag · v1.0.17 ${if (YtDlpAudioFetcher.AVAILABLE) "full" else "lite"} (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.18 ${if (YtDlpAudioFetcher.AVAILABLE) "full" else "lite"} (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
             }
         }
     }

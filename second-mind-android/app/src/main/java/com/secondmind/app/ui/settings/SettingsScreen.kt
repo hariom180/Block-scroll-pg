@@ -190,7 +190,8 @@ fun SettingsScreen(
                 onExportJson = onExportJson,
                 onImportJson = onImportJson,
                 onClearAll = onClearAll,
-                onOpenAdvanced = { advanced = true }
+                onOpenAdvanced = { advanced = true },
+                onBack = onBack
             )
         }
     }
@@ -213,7 +214,8 @@ private fun SettingsMainPage(
     onExportJson: suspend () -> String,
     onImportJson: suspend (String) -> Result<ImportResult>,
     onClearAll: () -> Unit,
-    onOpenAdvanced: () -> Unit
+    onOpenAdvanced: () -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
     val colors = LocalVaultColors.current
     val context = LocalContext.current

@@ -16,6 +16,7 @@ import com.secondmind.app.data.media.AudioStage
 import com.secondmind.app.data.media.FileNames
 import com.secondmind.app.data.media.SoundSaver
 import com.secondmind.app.data.media.ReelNotifier
+import com.secondmind.app.data.media.ReelSoundNotice
 import com.secondmind.app.data.media.ReelSites
 import com.secondmind.app.data.media.YtDlpAudioFetcher
 
@@ -40,9 +41,13 @@ class EnrichItemWorker(
             existing.localScreenshotPath.isNullOrBlank()
 
         // A reel link alone used to stop here. Now Snag can listen to it (yt-dlp), so it only stops if that fails.
-        val wantsAudio = YtDlpAudioFetcher.AVAILABLE && prefs.settings.value.reelAudio && ReelSites.wantsAudio(existing.sourcePlatform, existing.sourceUrl)
+        val reelSite = ReelSites.wantsAudio(existing.sourcePlatform, existing.sourceUrl)
+        val wantsAudio = YtDlpAudioFetcher.AVAILABLE && prefs.settings.value.reelAudio && reelSite
+        // A reel whose sound is not even tried (small edition, or switched off) is still told to the person.
+        val notTriedReason = ReelSoundNotice.whyNotTried(YtDlpAudioFetcher.AVAILABLE)
 
         if (isBareInstagram && !wantsAudio) {
+            if (reelSite) ReelNotifier(app).missed(itemId, notTriedReason)
             app.container.preferences.addAiLog(
                 AiLogEntry(
                     System.currentTimeMillis(), prefs.settings.value.geminiModel, -1, 0,
@@ -82,6 +87,7 @@ class EnrichItemWorker(
         }
 
         repo.updateStatus(itemId, ItemStatus.RESEARCHING)
+        if (reelSite && !wantsAudio && !isBareInstagram) ReelNotifier(app).missed(itemId, notTriedReason)
 
         // The sound of the video, got on the phone. Missing sound never fails a save by itself.
         var audio: AudioClip? = null
@@ -99,7 +105,10 @@ class EnrichItemWorker(
                     audio = got.clip
                     notifier?.update(AudioStage.LISTENING, 0)
                 }
-                is AudioFetchResult.Missed -> heardNothing = got.reason
+                is AudioFetchResult.Missed -> {
+                    heardNothing = got.reason
+                    notifier?.missed(itemId, got.reason)
+                }
             }
         }
         if (isBareInstagram && audio == null) {

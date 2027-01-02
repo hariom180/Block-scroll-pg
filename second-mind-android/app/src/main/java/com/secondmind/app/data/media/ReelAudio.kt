@@ -47,6 +47,22 @@ object ReelSites {
     }
 }
 
+/** The words of the "no sound" notification, so the person always knows why Gemini had only the link and notes. */
+object ReelSoundNotice {
+    const val TITLE = "Reel sound not available"
+
+    /** Why no sound was even tried. */
+    fun whyNotTried(fullEdition: Boolean): String =
+        if (fullEdition) "Reel sound is switched off in Settings." else "This is the small edition of Snag, which cannot get reel sound."
+
+    /** The notification text: the reason, then what Gemini used instead. */
+    fun text(reason: String): String {
+        val why = reason.trim().ifEmpty { "The sound could not be fetched." }
+        val stop = if (why.last() in ".!?") "" else "."
+        return "$why$stop Gemini used only the link and what you added."
+    }
+}
+
 /** Where a reel is in its way to Gemini, for the progress notification. */
 enum class AudioStage { STARTING, DOWNLOADING, CONVERTING, LISTENING }
 

@@ -61,6 +61,42 @@ class ReelNotifier(context: Context) {
         }
     }
 
+    /**
+     * Tells the person that a reel's sound was not there for Gemini, and why. It stays in the notification list
+     * (one for each reel) until swiped away, quietly, and disappears by itself after a day.
+     */
+    fun missed(itemId: String, reason: String) {
+        try {
+            if (!manager.areNotificationsEnabled()) return
+            manager.createNotificationChannel(
+                NotificationChannel(MISSED_CHANNEL_ID, "Reel sound problems", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Tells you when Snag could not get the sound of a reel you saved"
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
+            val open = PendingIntent.getActivity(
+                app, 4,
+                Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val text = ReelSoundNotice.text(reason)
+            val notification = NotificationCompat.Builder(app, MISSED_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_snag_mark)
+                .setContentTitle(ReelSoundNotice.TITLE)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .setTimeoutAfter(24L * 60 * 60 * 1000)
+                .setSilent(true)
+                .build()
+            manager.notify(MISSED_BASE_ID + (itemId.hashCode() and 0xFFFF), notification)
+        } catch (_: Exception) {
+            // Only a courtesy; the save goes on without it.
+        }
+    }
+
     fun finish() {
         try {
             manager.cancel(NOTIFICATION_ID)
@@ -73,5 +109,7 @@ class ReelNotifier(context: Context) {
     private companion object {
         const val CHANNEL_ID = "reel-sound"
         const val NOTIFICATION_ID = 4108
+        const val MISSED_CHANNEL_ID = "reel-sound-missed"
+        const val MISSED_BASE_ID = 100_000
     }
 }

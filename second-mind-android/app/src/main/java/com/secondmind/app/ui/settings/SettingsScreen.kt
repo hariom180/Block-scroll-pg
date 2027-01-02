@@ -131,6 +131,8 @@ fun SettingsScreen(
     onToggleScreenshotPrompt: (Boolean) -> Unit,
     onExportJson: suspend () -> String,
     onImportJson: suspend (String) -> Result<ImportResult>,
+    onExportKeys: () -> String?,
+    onImportKeys: (String) -> Result<Int>,
     onClearAll: () -> Unit,
     savesWithoutSearchWords: Int,
     onImproveSearch: suspend ((Int, Int) -> Unit) -> SearchImprover.Outcome,
@@ -189,6 +191,8 @@ fun SettingsScreen(
                 onToggleScreenshotPrompt = onToggleScreenshotPrompt,
                 onExportJson = onExportJson,
                 onImportJson = onImportJson,
+                onExportKeys = onExportKeys,
+                onImportKeys = onImportKeys,
                 onClearAll = onClearAll,
                 onOpenAdvanced = { advanced = true },
                 onBack = onBack
@@ -213,6 +217,8 @@ private fun SettingsMainPage(
     onToggleScreenshotPrompt: (Boolean) -> Unit,
     onExportJson: suspend () -> String,
     onImportJson: suspend (String) -> Result<ImportResult>,
+    onExportKeys: () -> String?,
+    onImportKeys: (String) -> Result<Int>,
     onClearAll: () -> Unit,
     onOpenAdvanced: () -> Unit,
     onBack: (() -> Unit)? = null
@@ -270,6 +276,40 @@ private fun SettingsMainPage(
                         else -> "Added ${it.added} saves, skipped ${it.skipped} already in your vault"
                     }
                 },
+                onFailure = { (it as? IllegalArgumentException)?.message ?: "Could not read that file" }
+            )
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // The keys go into their own small file, so a new APK (after deleting the old one) needs no typing.
+    val keysExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val saved = runCatching {
+                val json = onExportKeys() ?: error("No keys to save")
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                        ?: error("Could not open the file")
+                }
+            }
+            Toast.makeText(
+                context,
+                if (saved.isSuccess) "Keys saved to the file" else "Could not save the keys",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+    val keysImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: error("Could not open the file")
+                }
+            }
+            val result = text.fold(onSuccess = { onImportKeys(it) }, onFailure = { Result.failure(it) })
+            val message = result.fold(
+                onSuccess = { if (it == 1) "Loaded 1 key" else "Loaded $it keys" },
                 onFailure = { (it as? IllegalArgumentException)?.message ?: "Could not read that file" }
             )
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
@@ -569,7 +609,79 @@ private fun SettingsMainPage(
             }
         }
 
-        // 3. Local Data & Backup
+        // 3a. API keys file
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(colors.card)
+                    .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Key, contentDescription = null, tint = colors.text, modifier = Modifier.size(18.dp))
+                    Text("API keys file", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    "Save your keys once, then load them after installing a new APK. No typing again.",
+                    color = colors.text2,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp
+                )
+
+                Row(
+                    modifier = Modifier
+                        .bounceClick(0.98f) {
+                            if (onExportKeys() == null) {
+                                Toast.makeText(context, "Add a key first, then save it", Toast.LENGTH_SHORT).show()
+                            } else {
+                                keysExportLauncher.launch("snag-keys.json")
+                            }
+                        }
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.elev)
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, tint = colors.text, modifier = Modifier.size(18.dp))
+                    Text("Save keys to a file", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+
+                Row(
+                    modifier = Modifier
+                        .bounceClick(0.98f) { keysImportLauncher.launch(arrayOf("*/*")) }
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.elev)
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Rounded.Upload, contentDescription = null, tint = colors.text, modifier = Modifier.size(18.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Load keys from a file", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Fills the key boxes from snag-keys.json. Keys already here stay unless the file has a new one.",
+                            color = colors.text2,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+
+                Text(
+                    "The file holds your keys as plain text. Keep it to yourself.",
+                    color = colors.text2,
+                    fontSize = 11.5.sp
+                )
+            }
+        }
+
+        // 3b. Local Data & Backup
         item {
             Column(
                 modifier = Modifier
@@ -639,7 +751,7 @@ private fun SettingsMainPage(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Snag · v1.0.19 ${if (YtDlpAudioFetcher.AVAILABLE) "full" else "lite"} (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.20 ${if (YtDlpAudioFetcher.AVAILABLE) "full" else "lite"} (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
             }
         }
     }

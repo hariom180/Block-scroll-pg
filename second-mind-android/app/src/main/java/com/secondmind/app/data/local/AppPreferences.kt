@@ -111,6 +111,23 @@ class AppPreferences(context: Context) : MovieInfoStore, ArtStore {
         _settings.value = _settings.value.copy(backupAccountId = id, backupApiToken = t)
     }
 
+    /**
+     * Puts keys from a keys file back. It only fills what the file has: an empty entry never wipes a key that is already here.
+     * Returns how many keys the file held.
+     */
+    fun restoreKeys(keys: SavedKeys): Int {
+        if (keys.gemini.isNotBlank()) setGeminiApiKey(keys.gemini)
+        if (keys.tavily.isNotBlank()) setTavilyApiKey(keys.tavily)
+        if (keys.backupAccountId.isNotBlank() || keys.backupApiToken.isNotBlank()) {
+            val now = _settings.value
+            setBackupAi(
+                keys.backupAccountId.ifBlank { now.backupAccountId },
+                keys.backupApiToken.ifBlank { now.backupApiToken }
+            )
+        }
+        return keys.count
+    }
+
     fun setReelAudio(enabled: Boolean) {
         prefs.edit().putBoolean("reel_audio", enabled).apply()
         _settings.value = _settings.value.copy(reelAudio = enabled)

@@ -339,6 +339,17 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onExportJson = { repo.exportVaultJson(items) },
                                     onImportJson = { raw -> repo.importVaultJson(raw) },
+                                    onExportKeys = {
+                                        val keys = com.secondmind.app.data.local.KeysBackup.fromSettings(prefs.settings.value)
+                                        if (keys.isEmpty) null else com.secondmind.app.data.local.KeysBackup.toJson(keys)
+                                    },
+                                    onImportKeys = { raw ->
+                                        com.secondmind.app.data.local.KeysBackup.parse(raw).map { keys ->
+                                            val count = prefs.restoreKeys(keys)
+                                            if (keys.gemini.isNotBlank()) scope.launch { repo.retryWaiting() }
+                                            count
+                                        }
+                                    },
                                     onClearAll = { scope.launch { repo.clearAll(); prefs.clearMovieInfo(); prefs.clearArt() } },
                                     savesWithoutSearchWords = app.container.searchImprover.pending(items).size,
                                     onImproveSearch = { progress -> app.container.searchImprover.run(items, progress) },

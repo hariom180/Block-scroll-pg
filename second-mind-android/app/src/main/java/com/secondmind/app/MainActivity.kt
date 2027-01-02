@@ -53,7 +53,11 @@ import com.secondmind.app.share.CompoundCaptureSheet
 import com.secondmind.app.ui.components.BottomNavBar
 import com.secondmind.app.ui.detail.CardDetailScreen
 import com.secondmind.app.ui.search.SearchScreen
+import com.secondmind.app.ui.settings.PlaylistScreen
 import com.secondmind.app.ui.settings.SettingsScreen
+import com.secondmind.app.data.media.PlaylistJobState
+import com.secondmind.app.data.media.PlaylistPhase
+import com.secondmind.app.data.worker.PlaylistDownloadWorker
 import com.secondmind.app.ui.theme.SecondMindTheme
 import com.secondmind.app.ui.search.SearchRequest
 import android.content.Intent
@@ -123,6 +127,8 @@ class MainActivity : ComponentActivity() {
             var showQuickAddSheet by remember { mutableStateOf(false) }
             var searchRequest by remember { mutableStateOf<SearchRequest?>(null) }
             var settingsOpen by remember { mutableStateOf(false) }
+            // The playlist page opens from Settings and sits in Settings' place.
+            var playlistOpen by remember { mutableStateOf(false) }
             // Home and Library hide the bottom bar while the list is being scrolled down.
             var dockScrolledAway by remember { mutableStateOf(false) }
             var libraryKind by remember { mutableStateOf(MediaKind.MOVIE) }
@@ -219,10 +225,13 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
+            LaunchedEffect(settingsOpen) { if (!settingsOpen) playlistOpen = false }
+
             BackHandler(enabled = showQuickAddSheet || selectedMediaId != null || openedCardId != null || settingsOpen) {
                 if (showQuickAddSheet) showQuickAddSheet = false
                 else if (selectedMediaId != null) selectedMediaId = null
                 else if (openedCardId != null) openedCardId = null
+                else if (playlistOpen) playlistOpen = false
                 else if (settingsOpen) settingsOpen = false
             }
 
@@ -312,6 +321,19 @@ class MainActivity : ComponentActivity() {
                                         onRetry = { scope.launch { repo.retry(wrapper.item.id) } }
                                     )
                                 }
+                            } else if (dest.settings && playlistOpen) {
+                                PlaylistScreen(
+                                    available = YtDlpAudioFetcher.AVAILABLE,
+                                    jobs = app.container.playlistJobs.state,
+                                    onCheck = { listId -> withContext(Dispatchers.IO) { app.container.playlists.loadInfo(listId) } },
+                                    onStart = { found, format ->
+                                        app.container.playlistJobs.keepPreview(found)
+                                        app.container.playlistJobs.set(PlaylistJobState(phase = PlaylistPhase.LOADING, format = format))
+                                        PlaylistDownloadWorker.enqueue(applicationContext, found.id, format)
+                                    },
+                                    onStop = { PlaylistDownloadWorker.cancel(applicationContext) },
+                                    onBack = { playlistOpen = false }
+                                )
                             } else if (dest.settings) {
                                 SettingsScreen(
                                     settings = settings,
@@ -350,6 +372,7 @@ class MainActivity : ComponentActivity() {
                                             count
                                         }
                                     },
+                                    onOpenPlaylist = { playlistOpen = true },
                                     onClearAll = { scope.launch { repo.clearAll(); prefs.clearMovieInfo(); prefs.clearArt() } },
                                     savesWithoutSearchWords = app.container.searchImprover.pending(items).size,
                                     onImproveSearch = { progress -> app.container.searchImprover.run(items, progress) },

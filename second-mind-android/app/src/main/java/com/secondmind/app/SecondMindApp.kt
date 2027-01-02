@@ -8,7 +8,10 @@ import com.secondmind.app.data.art.ArtService
 import com.secondmind.app.data.local.AppDatabase
 import com.secondmind.app.data.local.AppPreferences
 import com.secondmind.app.data.media.AudioFetcher
+import com.secondmind.app.data.media.PlaylistDownloader
+import com.secondmind.app.data.media.PlaylistJobs
 import com.secondmind.app.data.media.YtDlpAudioFetcher
+import com.secondmind.app.data.media.YtDlpPlaylist
 import com.secondmind.app.data.remote.BackupAiClient
 import com.secondmind.app.data.remote.GeminiResearchClient
 import com.secondmind.app.data.remote.GitHubClient
@@ -35,6 +38,8 @@ class AppContainer(app: Application) {
         searchBlocked = preferences::isSearchBlocked
     )
     val audioFetcher: AudioFetcher = YtDlpAudioFetcher(app, onLog = preferences::addAiLog)
+    val playlists: PlaylistDownloader = YtDlpPlaylist(app, onLog = preferences::addAiLog)
+    val playlistJobs: PlaylistJobs = PlaylistJobs()
     val tavily: TavilyClient = TavilyClient(onLog = preferences::addAiLog)
     val backupAi: BackupAiClient = BackupAiClient(
         settings = { preferences.settings.value },

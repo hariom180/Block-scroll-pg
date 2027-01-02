@@ -118,6 +118,7 @@ fun SettingsScreen(
     onSelectModel: (String) -> Unit,
     onSetCustomModel: (String) -> Unit,
     onToggleReelAudio: (Boolean) -> Unit,
+    onToggleKeepReelSound: (Boolean) -> Unit,
     onUpdateYtDlp: suspend () -> Result<String>,
     onSaveTavily: (String) -> Unit,
     onTestTavily: suspend (String) -> Result<String>,
@@ -133,7 +134,6 @@ fun SettingsScreen(
     onImportJson: suspend (String) -> Result<ImportResult>,
     onExportKeys: () -> String?,
     onImportKeys: (String) -> Result<Int>,
-    onOpenPlaylist: () -> Unit,
     onClearAll: () -> Unit,
     savesWithoutSearchWords: Int,
     onImproveSearch: suspend ((Int, Int) -> Unit) -> SearchImprover.Outcome,
@@ -168,6 +168,7 @@ fun SettingsScreen(
                 onSelectModel = onSelectModel,
                 onSetCustomModel = onSetCustomModel,
                 onToggleReelAudio = onToggleReelAudio,
+                onToggleKeepReelSound = onToggleKeepReelSound,
                 onUpdateYtDlp = onUpdateYtDlp,
                 onSelectAskLimit = onSelectAskLimit,
                 savesWithoutSearchWords = savesWithoutSearchWords,
@@ -194,7 +195,6 @@ fun SettingsScreen(
                 onImportJson = onImportJson,
                 onExportKeys = onExportKeys,
                 onImportKeys = onImportKeys,
-                onOpenPlaylist = onOpenPlaylist,
                 onClearAll = onClearAll,
                 onOpenAdvanced = { advanced = true },
                 onBack = onBack
@@ -221,7 +221,6 @@ private fun SettingsMainPage(
     onImportJson: suspend (String) -> Result<ImportResult>,
     onExportKeys: () -> String?,
     onImportKeys: (String) -> Result<Int>,
-    onOpenPlaylist: () -> Unit,
     onClearAll: () -> Unit,
     onOpenAdvanced: () -> Unit,
     onBack: (() -> Unit)? = null
@@ -612,34 +611,6 @@ private fun SettingsMainPage(
             }
         }
 
-        // 3-. Playlist download (full edition)
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(colors.card)
-                    .border(1.dp, colors.border, RoundedCornerShape(24.dp))
-                    .bounceClick(0.985f) { onOpenPlaylist() }
-                    .padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Icon(Icons.Rounded.Download, contentDescription = null, tint = colors.text, modifier = Modifier.size(20.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Playlist download", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (YtDlpAudioFetcher.AVAILABLE) "Save a whole YouTube playlist as MP3 or M4A songs"
-                        else "Needs the full edition of Snag",
-                        color = colors.text2,
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.sp
-                    )
-                }
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.text2, modifier = Modifier.size(22.dp))
-            }
-        }
-
         // 3a. API keys file
         item {
             Column(
@@ -782,7 +753,7 @@ private fun SettingsMainPage(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Snag · v1.0.22 ${if (YtDlpAudioFetcher.AVAILABLE) "full" else "lite"} (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.23 ${if (YtDlpAudioFetcher.AVAILABLE) "full" else "lite"} (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
             }
         }
     }
@@ -794,6 +765,7 @@ private fun AdvancedSettingsPage(
     onSelectModel: (String) -> Unit,
     onSetCustomModel: (String) -> Unit,
     onToggleReelAudio: (Boolean) -> Unit,
+    onToggleKeepReelSound: (Boolean) -> Unit,
     onUpdateYtDlp: suspend () -> Result<String>,
     onSelectAskLimit: (Int) -> Unit,
     savesWithoutSearchWords: Int,
@@ -869,7 +841,15 @@ private fun AdvancedSettingsPage(
         }
 
         item { ImproveSearchCard(missing = savesWithoutSearchWords, onImprove = onImproveSearch) }
-        item { ReelAudioCard(enabled = settings.reelAudio, onToggle = onToggleReelAudio, onUpdate = onUpdateYtDlp) }
+        item {
+            ReelAudioCard(
+                enabled = settings.reelAudio,
+                onToggle = onToggleReelAudio,
+                keepSound = settings.keepReelSound,
+                onToggleKeep = onToggleKeepReelSound,
+                onUpdate = onUpdateYtDlp
+            )
+        }
 
         // What Snag used today (Google offers no "quota left" call, so this is counted here)
         item { UsageCard(usage = usage) }

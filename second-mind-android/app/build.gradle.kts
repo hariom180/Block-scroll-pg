@@ -13,8 +13,8 @@ android {
         applicationId = "com.secondmind.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "1.0.22-mvp"
+        versionCode = 24
+        versionName = "1.0.23-mvp"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -22,7 +22,7 @@ android {
     }
 
     // Two editions with the same app id and signing key (one installs over the other):
-    //  lite = small, no yt-dlp.  full = reel listening + playlist downloads; Python (about 20 MB) and ffmpeg (about 35 MB), arm64 phones only.
+    //  lite = small, no yt-dlp.  full = reel listening; Python adds about 20 MB, for arm64 phones only.
     flavorDimensions += "edition"
     productFlavors {
         create("lite") {
@@ -102,10 +102,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    // yt-dlp on the phone (full edition only): gets the sound of Instagram / Facebook / X videos for Gemini,
-    // and saves whole YouTube playlists as MP3 / M4A. ffmpeg (about 35 MB) is there to make the MP3s and put cover pictures in.
+    // yt-dlp on the phone (full edition only): gets just the sound of Instagram / Facebook / X videos for Gemini.
+    // No ffmpeg module: it alone was 35 MB, and nothing needs converting.
     "fullImplementation"("io.github.junkfood02.youtubedl-android:library:0.18.1")
-    "fullImplementation"("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

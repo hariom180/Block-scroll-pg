@@ -8,43 +8,36 @@ import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
 
+/** A title made safe to be a file name on any device. */
+object FileNames {
+    private val BAD = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]")
+    private val SPACES = Regex("\\s+")
+
+    fun safe(text: String, fallback: String = "Sound", max: Int = 90): String {
+        val cleaned = text.replace(BAD, " ").replace(SPACES, " ").trim().trim('.').trim()
+        val cut = if (cleaned.length > max) cleaned.take(max).trim() else cleaned
+        return cut.ifBlank { fallback }
+    }
+}
+
 /**
- * Puts a finished song where the phone's music player finds it: the Music folder, in a folder named after the playlist.
+ * Keeps a finished sound file where the phone's music player finds it: Music/Snag/<folder>.
  * Android 10 and newer: through MediaStore (no permission needed). Older phones: the app's own Music folder.
  */
-class SongSaver(context: Context) {
+class SoundSaver(context: Context) {
     private val app = context.applicationContext
 
-    /** Where the songs of [folder] end up, in words for the person. */
+    /** Where the files of [folder] end up, in words for the person. */
     fun locationText(folder: String): String =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "Music/Snag/$folder"
-        else "${legacyDir(folder).absolutePath}"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "Music/Snag/$folder" else legacyDir(folder).absolutePath
 
-    /** True when this song was already saved in an earlier run (so a repeated download skips it). */
-    fun exists(folder: String, name: String): Boolean = try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val cursor = app.contentResolver.query(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                arrayOf(MediaStore.Audio.Media._ID),
-                "${MediaStore.Audio.Media.DISPLAY_NAME}=? AND ${MediaStore.Audio.Media.RELATIVE_PATH}=?",
-                arrayOf(name, relative(folder) + "/"),
-                null
-            )
-            cursor?.use { it.count > 0 } ?: false
-        } else {
-            File(legacyDir(folder), name).exists()
-        }
-    } catch (_: Exception) {
-        false
-    }
-
-    /** Copies [file] in. The caller deletes [file] afterwards. */
-    fun save(file: File, folder: String, name: String, format: SongFormat): Result<String> = try {
+    /** Copies [file] in. The caller deletes [file] afterwards. Returns where it went. */
+    fun save(file: File, folder: String, name: String, mime: String): Result<String> = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Audio.Media.DISPLAY_NAME, name)
-                put(MediaStore.Audio.Media.MIME_TYPE, format.mime)
-                put(MediaStore.Audio.Media.RELATIVE_PATH, relative(folder))
+                put(MediaStore.Audio.Media.MIME_TYPE, mime)
+                put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Snag/$folder")
                 put(MediaStore.Audio.Media.IS_PENDING, 1)
             }
             val resolver = app.contentResolver
@@ -60,7 +53,7 @@ class SongSaver(context: Context) {
                 runCatching { resolver.delete(uri, null, null) }
                 throw e
             }
-            Result.success(relative(folder))
+            Result.success("Music/Snag/$folder")
         } else {
             val dir = legacyDir(folder).apply { mkdirs() }
             val target = File(dir, name)
@@ -71,8 +64,6 @@ class SongSaver(context: Context) {
     } catch (e: Exception) {
         Result.failure(e)
     }
-
-    private fun relative(folder: String) = "Music/Snag/$folder"
 
     private fun legacyDir(folder: String): File =
         File(app.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: app.filesDir, "Snag/$folder")

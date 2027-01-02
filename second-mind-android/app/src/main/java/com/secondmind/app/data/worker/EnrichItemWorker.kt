@@ -13,6 +13,8 @@ import com.secondmind.app.data.local.ItemStatus
 import com.secondmind.app.data.media.AudioClip
 import com.secondmind.app.data.media.AudioFetchResult
 import com.secondmind.app.data.media.AudioStage
+import com.secondmind.app.data.media.FileNames
+import com.secondmind.app.data.media.SoundSaver
 import com.secondmind.app.data.media.ReelNotifier
 import com.secondmind.app.data.media.ReelSites
 import com.secondmind.app.data.media.YtDlpAudioFetcher
@@ -115,10 +117,18 @@ class EnrichItemWorker(
             return Result.success()
         }
 
+        var soundTitle = ""
         return try {
             val researched = try {
                 withContext(Dispatchers.IO) { gemini.enrichItem(existing, apiKey, model, audio) }
+                    .also { soundTitle = it.title }
             } finally {
+                // Only when the person asked for it. Whether Gemini answered or not, the sound is theirs to keep.
+                audio?.let { clip ->
+                    if (prefs.settings.value.keepReelSound) {
+                        runCatching { keepSound(app, clip, soundTitle.ifBlank { existing.title }) }
+                    }
+                }
                 audio?.delete()
                 notifier?.finish()
             }
@@ -170,7 +180,17 @@ class EnrichItemWorker(
         }
     }
 
+    /** Copies the reel's sound into Music/Snag/Reels. Never the video copy that is taken when a site has no sound track. */
+    private fun keepSound(context: Context, clip: AudioClip, title: String) {
+        val ext = clip.file.extension.lowercase()
+        if (ext !in SOUND_EXTENSIONS || !clip.file.exists()) return
+        val mime = if (ext == "m4a") "audio/mp4" else AudioClip.mimeFor(ext)
+        val name = FileNames.safe(title, "Reel sound") + "." + ext
+        SoundSaver(context).save(clip.file, "Reels", name, mime)
+    }
+
     companion object {
         const val KEY_ITEM_ID = "item_id"
+        private val SOUND_EXTENSIONS = setOf("m4a", "aac", "mp3", "ogg", "opus", "wav", "flac")
     }
 }

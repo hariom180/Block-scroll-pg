@@ -400,6 +400,8 @@ fun CustomModelRow(current: String, onSet: (String) -> Unit) {
 fun ReelAudioCard(
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
+    keepSound: Boolean,
+    onToggleKeep: (Boolean) -> Unit,
     onUpdate: suspend () -> Result<String>
 ) {
     val colors = LocalVaultColors.current
@@ -434,9 +436,15 @@ fun ReelAudioCard(
         )
         ToggleLine(
             title = "Listen to reels",
-            description = "For Instagram, Facebook and X links, Snag gets only the sound (about 1 MB a minute) on your phone. It is deleted right after, and videos over 5 minutes are skipped. YouTube links do not need this.",
+            description = "For Instagram, Facebook and X links, Snag gets only the sound (about 1 MB a minute) on your phone. Unless you keep it (below), it is deleted right after. Videos over 5 minutes are skipped. YouTube links do not need this.",
             checked = enabled,
             onCheckedChange = onToggle
+        )
+        ToggleLine(
+            title = "Keep the sound",
+            description = "Also save the sound of each reel in your phone's Music folder (Music/Snag/Reels), named after the save, so you can play it in any music app. Only reels saved from now on.",
+            checked = keepSound,
+            onCheckedChange = onToggleKeep
         )
         Box(
             modifier = Modifier

@@ -36,7 +36,9 @@ data class UserSettings(
     /** A model name typed by hand. Blank = use the one picked in the list. [geminiModel] already holds the effective name. */
     val customModel: String = "",
     /** Download the sound of Instagram, Facebook and X videos (with yt-dlp) so Gemini can listen to it. */
-    val reelAudio: Boolean = true
+    val reelAudio: Boolean = true,
+    /** Keep the sound of a reel in the Music folder after Gemini has listened to it (it is deleted otherwise). */
+    val keepReelSound: Boolean = false
 )
 
 class AppPreferences(context: Context) : MovieInfoStore, ArtStore {
@@ -61,6 +63,7 @@ class AppPreferences(context: Context) : MovieInfoStore, ArtStore {
             backupApiToken = prefs.getString("backup_api_token", "") ?: "",
             backupFirst = prefs.getBoolean("backup_first", false),
             reelAudio = prefs.getBoolean("reel_audio", true),
+            keepReelSound = prefs.getBoolean("keep_reel_sound", false),
             theme = runCatching { ThemePreference.valueOf(themeName) }.getOrDefault(ThemePreference.OLED_DARK),
             defaultLayout = runCatching { LayoutPreference.valueOf(layoutName) }.getOrDefault(LayoutPreference.RICH_LIST),
             autoSaveCountdown = prefs.getBoolean("auto_save_countdown", true),
@@ -126,6 +129,11 @@ class AppPreferences(context: Context) : MovieInfoStore, ArtStore {
             )
         }
         return keys.count
+    }
+
+    fun setKeepReelSound(enabled: Boolean) {
+        prefs.edit().putBoolean("keep_reel_sound", enabled).apply()
+        _settings.value = _settings.value.copy(keepReelSound = enabled)
     }
 
     fun setReelAudio(enabled: Boolean) {

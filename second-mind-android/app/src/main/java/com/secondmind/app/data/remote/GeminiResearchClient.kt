@@ -170,9 +170,10 @@ STRICT RULES:
         question: String,
         records: List<String>,
         total: Int = records.size,
-        indexMode: Boolean = false
+        indexMode: Boolean = false,
+        library: List<String> = emptyList()
     ): AskReply {
-        val prompt = AskFormat.askUserText(records, question, total, indexMode)
+        val prompt = AskFormat.askUserText(records, question, total, indexMode, library)
         val parts = JSONArray().put(JSONObject().put("text", prompt))
         val level = if (model == GeminiModels.FAST) "minimal" else "low"
         val levels: List<String?> = if (model in thinkingRefused) listOf(null) else listOf(level, null)

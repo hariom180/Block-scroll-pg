@@ -33,6 +33,10 @@ object VaultRetriever {
     /** The index never lists more than this many saves, so the prompt stays small. */
     const val MAX_INDEX = 200
 
+    /** A save that is a list shows at most this many of its names (and characters) to the AI. */
+    private const val MAX_LINK_NAMES = 6
+    private const val MAX_LINK_CHARS = 200
+
     private val rawStopWords = setOf(
         "a", "an", "the", "is", "are", "was", "were", "be", "i", "me", "my", "mine", "we", "you", "your", "to", "for", "of",
         "in", "on", "at", "and", "or", "it", "its", "this", "that", "these", "those", "which", "what", "who", "where", "when",
@@ -68,8 +72,10 @@ object VaultRetriever {
         val category = SearchText.normalize(w.item.category + " " + VaultCategories.shortLabel(w.item.category))
         val summary = SearchText.normalize(w.item.summary)
         val notes = SearchText.normalize(w.item.userGuidance + " " + w.item.rawSummaryText)
-        val links = SearchText.normalize(w.links.joinToString(" ") { it.label + " " + it.description })
-        val all = "$title $tags $aliases $category $summary $notes $links"
+        /** Names of what is inside a list-type save (films, songs, apps). Asking for one of them must find the list. */
+        val linkNames = SearchText.normalize(w.links.joinToString(" ") { it.label })
+        val linkNotes = SearchText.normalize(w.links.joinToString(" ") { it.description })
+        val all = "$title $tags $aliases $category $summary $notes $linkNames $linkNotes"
     }
 
     private fun usable(w: VaultItemWithLinks): Boolean {
@@ -81,20 +87,33 @@ object VaultRetriever {
     private fun scoreAll(pool: List<VaultItemWithLinks>, question: String): List<Pair<VaultItemWithLinks, Double>> {
         val words = tokens(question)
         if (words.isEmpty()) return emptyList()
+        val fields = pool.map { Fields(it) }
+        // A rare word says far more than a common one: "godfather" is in one save, "movie" in thirty. Each word is
+        // weighted by how few saves contain it, so a common word can no longer push the save that has the rare one out.
+        val size = pool.size
+        val weights = words.map { word ->
+            val vs = variants(word)
+            val inHowMany = fields.count { f -> vs.any { it in f.all } }
+            val idf = Math.log((size + 1.0) / (inHowMany + 0.5))
+            idf * idf
+        }
         val newestFirst = pool.sortedByDescending { it.item.updatedAt }
         val recencyRank = newestFirst.withIndex().associate { it.value.item.id to it.index }
-        return pool.mapNotNull { w ->
-            val f = Fields(w)
+        return pool.mapIndexedNotNull { index, w ->
+            val f = fields[index]
             var score = 0.0
-            for (word in words) {
+            for ((n, word) in words.withIndex()) {
                 val vs = variants(word)
-                if (vs.any { it in f.title }) score += 5.0
-                if (vs.any { it in f.tags }) score += 4.0
-                if (vs.any { it in f.aliases }) score += 3.5
-                if (vs.any { it in f.category }) score += 3.0
-                if (vs.any { it in f.summary }) score += 2.0
-                if (vs.any { it in f.links }) score += 2.0
-                if (vs.any { it in f.notes }) score += 1.5
+                var here = 0.0
+                if (vs.any { it in f.title }) here += 5.0
+                if (vs.any { it in f.linkNames }) here += 4.5
+                if (vs.any { it in f.tags }) here += 4.0
+                if (vs.any { it in f.aliases }) here += 3.5
+                if (vs.any { it in f.category }) here += 3.0
+                if (vs.any { it in f.summary }) here += 2.0
+                if (vs.any { it in f.linkNotes }) here += 1.5
+                if (vs.any { it in f.notes }) here += 1.5
+                score += here * weights[n]
             }
             if (score <= 0.0) null
             else w to (score + (if (w.item.isPinned) 0.5 else 0.0) + 1.0 - (recencyRank[w.item.id] ?: 0).toDouble() / pool.size)
@@ -141,8 +160,47 @@ object VaultRetriever {
         return hit >= Math.ceil(words.size * 2.0 / 3.0).toInt().coerceAtLeast(1)
     }
 
-    /** One short line per save: number|title|category|tags|summary, trimmed so the prompt stays small. */
-    fun record(number: Int, w: VaultItemWithLinks): String {
+    /** Names inside a save that match the question's words (a film in a "Top movies" list), at most [max]. */
+    private fun matchedNames(w: VaultItemWithLinks, words: List<String>, max: Int): List<String> {
+        if (words.isEmpty()) return emptyList()
+        return cleanNames(w)
+            .filter { name ->
+                val n = SearchText.normalize(name)
+                words.any { word -> variants(word).any { it in n } }
+            }
+            .take(max)
+    }
+
+    private fun cleanNames(w: VaultItemWithLinks): List<String> {
+        val title = SearchText.normalize(w.item.title)
+        return w.links.sortedBy { it.sortOrder }
+            .map { it.label.trim().replace('|', '/').replace('\n', ' ').take(40) }
+            .filter { it.isNotBlank() && SearchText.normalize(it) != title }
+            .distinct()
+    }
+
+    /** "links: A; B; C": what is inside a list-type save, the names that match the question first. */
+    private fun linkNote(w: VaultItemWithLinks, words: List<String>): String? {
+        val names = cleanNames(w)
+        if (names.isEmpty()) return null
+        val matched = matchedNames(w, words, names.size)
+        val ordered = matched + names.filterNot { it in matched }
+        val out = StringBuilder("links: ")
+        var count = 0
+        for (name in ordered) {
+            if (count >= MAX_LINK_NAMES || out.length + name.length + 2 > MAX_LINK_CHARS) break
+            if (count > 0) out.append("; ")
+            out.append(name)
+            count++
+        }
+        return if (count == 0) null else out.toString()
+    }
+
+    /**
+     * One short line per save: number|title|category|tags|summary, and the names inside it after "links:".
+     * [words] are the question's words, so the names that match them are listed first.
+     */
+    fun record(number: Int, w: VaultItemWithLinks, words: List<String> = emptyList()): String {
         val i = w.item
         val parts = mutableListOf(
             number.toString(),
@@ -152,11 +210,12 @@ object VaultRetriever {
             i.summary.take(160).replace('|', '/').replace('\n', ' ')
         )
         if (i.userGuidance.isNotBlank()) parts.add("note: " + i.userGuidance.take(80).replace('|', '/').replace('\n', ' '))
+        linkNote(w, words)?.let { parts.add(it) }
         return parts.joinToString("|")
     }
 
-    /** Index line for index mode: number|title|category|tags. About 15-20 tokens a save. */
-    fun indexRecord(number: Int, w: VaultItemWithLinks): String {
+    /** Index line for index mode: number|title|category|tags. About 15-20 tokens a save, plus "has:" for names that match. */
+    fun indexRecord(number: Int, w: VaultItemWithLinks, words: List<String> = emptyList()): String {
         val i = w.item
         val tags = i.tagList().take(5).joinToString(",").replace('|', '/')
         val parts = mutableListOf(
@@ -166,6 +225,8 @@ object VaultRetriever {
             tags
         )
         if (tags.isBlank() && i.summary.isNotBlank()) parts.add(i.summary.take(40).replace('|', '/').replace('\n', ' '))
+        val has = matchedNames(w, words, 3)
+        if (has.isNotEmpty()) parts.add("has: " + has.joinToString("; "))
         return parts.joinToString("|")
     }
 

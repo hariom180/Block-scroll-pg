@@ -36,10 +36,10 @@ class BackupAiClient(
 
     fun isConfigured(): Boolean = settings().let { it.backupAccountId.isNotBlank() && it.backupApiToken.isNotBlank() }
 
-    fun ask(records: List<String>, question: String, total: Int, indexMode: Boolean): AskReply {
+    fun ask(records: List<String>, question: String, total: Int, indexMode: Boolean, library: List<String> = emptyList()): AskReply {
         val reply = complete(
             system = AskFormat.systemFor(indexMode),
-            user = AskFormat.askUserText(records, question, total, indexMode),
+            user = AskFormat.askUserText(records, question, total, indexMode, library),
             maxTokens = 700,
             purpose = if (indexMode) "Ask (index)" else "Ask"
         )

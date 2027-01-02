@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.VolumeUp
 import com.secondmind.app.share.SpeechGuideHelper
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -962,6 +963,30 @@ private fun PillButton(label: String, filled: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** Reads the answer out loud; while it speaks the same button stops it. */
+@Composable
+private fun ListenPill(speaking: Boolean, onClick: () -> Unit) {
+    val colors = LocalVaultColors.current
+    Row(
+        modifier = Modifier
+            .bounceClick(0.95f) { onClick() }
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (speaking) colors.ai.copy(alpha = 0.16f) else colors.elev)
+            .border(1.dp, if (speaking) colors.ai else colors.border, RoundedCornerShape(999.dp))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            if (speaking) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+            contentDescription = null,
+            tint = colors.aiText,
+            modifier = Modifier.size(17.dp)
+        )
+        Text(if (speaking) "Stop" else "Listen", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 private fun tokenLabel(tokens: Long): String =
     if (tokens >= 1000) String.format(java.util.Locale.US, "%.1fK", tokens / 1000.0) else tokens.toString()
 
@@ -980,6 +1005,7 @@ private fun AiPane(
     onOpenSettings: () -> Unit
 ) {
     val colors = LocalVaultColors.current
+    val speaker = com.secondmind.app.ui.components.rememberAnswerSpeaker()
     val examples = remember(popularTags) {
         buildList {
             popularTags.firstOrNull()?.let { add("What did I save about $it?") }
@@ -1080,6 +1106,9 @@ private fun AiPane(
                             }
                             Text(state.question, color = colors.text2, fontSize = 12.5.sp, maxLines = 2)
                             Text(state.answer.answer, color = colors.text, fontSize = 15.5.sp, lineHeight = 23.sp)
+                            // A new answer (or leaving this screen) must not keep talking.
+                            DisposableEffect(state.answer) { onDispose { speaker.stop() } }
+                            ListenPill(speaking = speaker.speaking) { speaker.toggle(state.answer.answer) }
 
                             val picked = state.answer.itemIds.mapNotNull { id -> allItems.firstOrNull { it.item.id == id } }
                             if (picked.isNotEmpty()) {

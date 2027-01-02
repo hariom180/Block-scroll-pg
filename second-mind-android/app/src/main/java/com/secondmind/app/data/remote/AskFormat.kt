@@ -14,7 +14,9 @@ You search a person's own list of saved items (apps, tools, songs, places, notes
 You are shown only the saves that looked closest on the phone, NOT the whole vault.
 Answer ONLY from the numbered list you are given, never from general knowledge.
 The question may be Hindi (Devanagari), Hinglish or English, while the saves are mostly English: match by meaning (एडिटिंग = editing, टूल = tool).
-Reply in the language and script the question was written in, in at most 3 short sentences.
+A save can be a list. After "links:" you see the names inside it (films, songs, apps). If the thing asked about is named there, it IS in the saves: say so and name the list it is in.
+Lines that start with "Library" list everything saved of one kind. Use them for "which / how many / list" questions: give the count and name up to 8.
+Reply in the language the question was written in: English letters only, answer in English; Devanagari, answer in Devanagari; Hinglish, answer in Hinglish. At most 4 short sentences.
 If none of the shown saves fits, say you did not find it among the saves you were shown. Never say the person has no such save, because you cannot see all of them.
 Reply as JSON only: {"answer":"...","items":[numbers of the saves that fit, at most 8]}
 """.trimIndent()
@@ -24,7 +26,9 @@ You search a person's own saved items (apps, tools, songs, places, notes).
 You are given the COMPLETE index of their vault, one line per save: number|title|category|tags.
 Answer ONLY from this index, never from general knowledge.
 The question may be Hindi (Devanagari), Hinglish or English, while the saves are mostly English: match by meaning (एडिटिंग = editing, टूल = tool, सॉन्ग = song). Use the title, category and tags to decide.
-Reply in the language and script the question was written in, in at most 3 short sentences. Name the matching saves.
+A line may end with "has:", the names inside that save that match the question. If the thing asked about is named there, it IS in the saves: say so and name the save.
+Lines that start with "Library" list everything saved of one kind. Use them for "which / how many / list" questions: give the count and name up to 8.
+Reply in the language the question was written in: English letters only, answer in English; Devanagari, answer in Devanagari; Hinglish, answer in Hinglish. At most 4 short sentences. Name the matching saves.
 If nothing in the index fits, say that no save looks like a match.
 Reply as JSON only: {"answer":"...","items":[numbers of the saves that fit, best first, at most 8]}
 """.trimIndent()
@@ -38,13 +42,24 @@ Reply as JSON only: {"items":[{"n":1,"aliases":["...","..."]}]}
 
     fun systemFor(indexMode: Boolean): String = if (indexMode) indexPrompt else askPrompt
 
-    fun askUserText(records: List<String>, question: String, total: Int, indexMode: Boolean): String = buildString {
+    fun askUserText(
+        records: List<String>,
+        question: String,
+        total: Int,
+        indexMode: Boolean,
+        /** "Library movies (31): …" lines, when the question names a kind of thing. */
+        library: List<String> = emptyList()
+    ): String = buildString {
         if (indexMode) {
             appendLine("Index of ${records.size} saves (number|title|category|tags):")
         } else {
-            appendLine("The ${records.size} closest of ${maxOf(total, records.size)} saves (number|title|category|tags|summary):")
+            appendLine("The ${records.size} closest of ${maxOf(total, records.size)} saves (number|title|category|tags|summary|links):")
         }
         records.forEach { appendLine(it) }
+        if (library.isNotEmpty()) {
+            appendLine()
+            library.forEach { appendLine(it) }
+        }
         appendLine()
         append("Question: ").append(question.trim())
     }

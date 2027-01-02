@@ -59,11 +59,15 @@ class AiSearchEngine(
 
         val picked = VaultRetriever.select(items, q)
         val context = picked.items
+        // The question's words, so the names inside a list-type save that match them are shown to the AI,
+        // and the Library's own list of a kind (movies, songs, apps) when the question names one.
+        val words = VaultRetriever.tokens(q)
+        val library = LibraryCatalog.lines(items, q)
         if (context.isEmpty()) return fail(AiSearchException.Kind.NO_SAVES, "Your vault has nothing to search yet. Save something first.")
 
         // The key says what Gemini would be shown, so a new save, new aliases or a different mode never reuse an old answer.
-        val shown = context.joinToString(",") { "${it.item.id}:${it.item.updatedAt}:${it.item.aliases.hashCode()}" }.hashCode()
-        val key = "${s.geminiModel}|${picked.indexMode}|$shown|${q.lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ")}"
+        val shown = context.joinToString(",") { "${it.item.id}:${it.item.updatedAt}:${it.item.aliases.hashCode()}:${it.links.size}" }.hashCode()
+        val key = "${s.geminiModel}|${picked.indexMode}|$shown|${library.hashCode()}|${q.lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ")}"
         if (!fresh) synchronized(cache) { cache[key] }?.let { return Result.success(it.copy(fromCache = true, tokens = 0)) }
 
         val cap = s.aiAskLimit
@@ -83,15 +87,15 @@ class AiSearchEngine(
         // Not cancellable: once the tokens are spent, the answer must still be kept for the next ask.
         return withContext(Dispatchers.IO + NonCancellable) {
             val lines = context.mapIndexed { n, w ->
-                if (picked.indexMode) VaultRetriever.indexRecord(n + 1, w) else VaultRetriever.record(n + 1, w)
+                if (picked.indexMode) VaultRetriever.indexRecord(n + 1, w, words) else VaultRetriever.record(n + 1, w, words)
             }
             var firstError: Exception? = null
             for (useGemini in order) {
                 try {
                     val reply: AskReply = if (useGemini) {
-                        client.askVault(s.geminiApiKey, s.geminiModel, q, lines, total = picked.total, indexMode = picked.indexMode)
+                        client.askVault(s.geminiApiKey, s.geminiModel, q, lines, total = picked.total, indexMode = picked.indexMode, library = library)
                     } else {
-                        backup!!.ask(lines, q, picked.total, picked.indexMode)
+                        backup!!.ask(lines, q, picked.total, picked.indexMode, library)
                     }
                     val ids = reply.picked.mapNotNull { context.getOrNull(it - 1)?.item?.id }
                     val answer = AiAnswer(

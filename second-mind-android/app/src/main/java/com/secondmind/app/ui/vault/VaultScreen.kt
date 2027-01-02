@@ -46,6 +46,16 @@ import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.secondmind.app.ui.components.rememberScrollChrome
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,7 +112,8 @@ fun VaultScreen(
     artCache: Map<String, ArtEntry> = emptyMap(),
     onOpenSearch: () -> Unit = {},
     onOpenMedia: (String) -> Unit = {},
-    onOpenLibrary: (MediaKind) -> Unit = {}
+    onOpenLibrary: (MediaKind) -> Unit = {},
+    onChromeVisible: (Boolean) -> Unit = {}
 ) {
     val colors = LocalVaultColors.current
     val context = LocalContext.current
@@ -135,12 +146,43 @@ fun VaultScreen(
         }
     }
 
+    val mode = when {
+        filteredItems.isEmpty() && researchingItems.isEmpty() -> VaultMode.EMPTY
+        layout == LayoutPreference.RICH_LIST -> VaultMode.LIST
+        else -> VaultMode.GRID
+    }
+
+    // Scrolling down hides the top bars (title, search, filters) and the bottom bar; pulling back a little shows them again.
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    val chrome = rememberScrollChrome()
+    val atTop by remember(mode) {
+        derivedStateOf {
+            when (mode) {
+                VaultMode.LIST -> listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 24
+                VaultMode.GRID -> gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset < 24
+                VaultMode.EMPTY -> true
+            }
+        }
+    }
+    val barsVisible = atTop || chrome.visible
+    LaunchedEffect(barsVisible) { onChromeVisible(barsVisible) }
+    // Leaving Home (another tab, an opened save) always gives the bottom bar back.
+    DisposableEffect(Unit) { onDispose { onChromeVisible(true) } }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas)
             .statusBarsPadding()
+            .nestedScroll(chrome.connection)
     ) {
+      AnimatedVisibility(
+        visible = barsVisible,
+        enter = expandVertically(tween(Motion.Medium, easing = Motion.Emphasized)) + fadeIn(tween(Motion.Medium)),
+        exit = shrinkVertically(tween(Motion.Medium, easing = Motion.EmphasizedAccelerate)) + fadeOut(tween(Motion.Quick))
+      ) {
+       Column {
         // Top bar: Snag mark and wordmark on the left; layout, theme and Settings buttons on the right.
         Row(
             modifier = Modifier
@@ -282,11 +324,8 @@ fun VaultScreen(
             }
         }
 
-        val mode = when {
-            filteredItems.isEmpty() && researchingItems.isEmpty() -> VaultMode.EMPTY
-            layout == LayoutPreference.RICH_LIST -> VaultMode.LIST
-            else -> VaultMode.GRID
-        }
+       }
+      }
 
         // Empty state, list and grid cross-fade into each other; cards slide to their new places.
         AnimatedContent(
@@ -328,6 +367,7 @@ fun VaultScreen(
 
                 VaultMode.LIST -> {
                     LazyColumn(
+                        state = listState,
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp + navBarBottom()),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize()
@@ -375,6 +415,7 @@ fun VaultScreen(
                     // 2-Column Visual Bento Grid (with 120.dp bottom padding so FAB never overlaps!)
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
+                        state = gridState,
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp + navBarBottom()),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),

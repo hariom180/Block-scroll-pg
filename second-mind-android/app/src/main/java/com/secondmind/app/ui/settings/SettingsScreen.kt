@@ -639,7 +639,7 @@ private fun SettingsMainPage(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Snag · v1.0.18 ${if (YtDlpAudioFetcher.AVAILABLE) "full" else "lite"} (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
+                Text("Snag · v1.0.19 ${if (YtDlpAudioFetcher.AVAILABLE) "full" else "lite"} (Local-First · Zero Login)", color = colors.text2, fontSize = 11.5.sp)
             }
         }
     }

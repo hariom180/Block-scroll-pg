@@ -49,6 +49,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.secondmind.app.ui.components.rememberScrollChrome
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,12 +100,29 @@ fun LibraryScreen(
     onKind: (MediaKind) -> Unit,
     fetching: Boolean,
     onRefresh: () -> Unit,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    onChromeVisible: (Boolean) -> Unit = {}
 ) {
     val colors = LocalVaultColors.current
     val shown = media.filter { it.kind == kind }
 
-    Column(modifier = Modifier.fillMaxSize().background(colors.canvas).statusBarsPadding()) {
+    // Scrolling down hides the title and the kind chips and the bottom bar; pulling back a little shows them again.
+    val gridState = remember(kind) { LazyGridState() }
+    val chrome = rememberScrollChrome()
+    val atTop by remember(kind) {
+        derivedStateOf { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset < 24 }
+    }
+    val barsVisible = atTop || chrome.visible
+    LaunchedEffect(barsVisible) { onChromeVisible(barsVisible) }
+    DisposableEffect(Unit) { onDispose { onChromeVisible(true) } }
+
+    Column(modifier = Modifier.fillMaxSize().background(colors.canvas).statusBarsPadding().nestedScroll(chrome.connection)) {
+      AnimatedVisibility(
+        visible = barsVisible,
+        enter = expandVertically(tween(Motion.Medium, easing = Motion.Emphasized)) + fadeIn(tween(Motion.Medium)),
+        exit = shrinkVertically(tween(Motion.Medium, easing = Motion.EmphasizedAccelerate)) + fadeOut(tween(Motion.Quick))
+      ) {
+       Column {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -152,6 +178,9 @@ fun LibraryScreen(
             }
         }
 
+       }
+      }
+
         if (shown.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -173,6 +202,7 @@ fun LibraryScreen(
             }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
+                state = gridState,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp + navBarBottom()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

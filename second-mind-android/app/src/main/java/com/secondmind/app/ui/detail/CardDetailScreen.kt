@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,6 +74,11 @@ import com.secondmind.app.data.local.existingImageFiles
 import com.secondmind.app.ui.components.ImageGalleryRow
 import com.secondmind.app.ui.components.ImagePreviewDialog
 import coil.compose.AsyncImage
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Image
 import com.secondmind.app.data.art.ArtEntry
 import com.secondmind.app.data.art.LinkArt
 import com.secondmind.app.ui.components.ArtTile
@@ -115,7 +121,7 @@ fun CardDetailScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(colors.canvas).statusBarsPadding()) {
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp + navBarBottom()),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 124.dp + navBarBottom()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize()
         ) {
@@ -265,67 +271,81 @@ fun CardDetailScreen(
                         )
                         wrapper.links.sortedBy { it.sortOrder }.forEachIndexed { idx, link ->
                             // A film shows its own poster, with a trailer and a reviews shortcut.
-                            val film = if (LinkTypes.of(link, item.category) == "MOVIE") MovieNames.parse(link.label, link.description) else null
                             val linkType = LinkTypes.of(link, item.category)
+                            val film = if (linkType == "MOVIE") MovieNames.parse(link.label, link.description) else null
                             val picture = LinkArt.imageFor(link, item.category, movieInfo, artCache)
                             val hasTile = picture.isNotBlank() || linkType == "MOVIE" || linkType == "SONG" || linkType == "ANDROID_APP"
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                if (hasTile) {
-                                    ArtTile(
-                                        url = picture,
-                                        label = link.label,
-                                        modifier = Modifier.size(
-                                            width = if (linkType == "MOVIE") 44.dp else 54.dp,
-                                            height = if (linkType == "MOVIE") 64.dp else 54.dp
-                                        ),
-                                        corner = 10.dp
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(colors.elev),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("${idx + 1}", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(link.label, color = colors.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                                    if (link.description.isNotBlank()) {
-                                        Text(link.description, color = colors.text2, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    Text(
-                                        text = link.url.removePrefix("https://").removePrefix("http://").take(38),
-                                        color = if (link.isVerified) colors.mint else colors.aiText,
-                                        fontSize = 11.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (film != null) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                                            MiniChip("Trailer") { openExternalUrl(context, SearchLinks.trailer(film.name, film.year)) }
-                                            MiniChip("Reviews") { openExternalUrl(context, SearchLinks.reviews(film.name, film.year)) }
+                            if (idx > 0) {
+                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.border))
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    if (hasTile) {
+                                        ArtTile(
+                                            url = picture,
+                                            label = link.label,
+                                            modifier = Modifier.size(
+                                                width = if (linkType == "MOVIE") 48.dp else 56.dp,
+                                                height = if (linkType == "MOVIE") 72.dp else 56.dp
+                                            ),
+                                            corner = 12.dp
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(11.dp))
+                                                .background(colors.elev),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text("${idx + 1}", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            link.label,
+                                            color = colors.text,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (link.description.isNotBlank()) {
+                                            Text(
+                                                link.description,
+                                                color = colors.text2,
+                                                fontSize = 12.5.sp,
+                                                lineHeight = 17.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Text(
+                                            text = link.url.removePrefix("https://").removePrefix("http://").removePrefix("www."),
+                                            color = if (link.isVerified) colors.mint else colors.aiText,
+                                            fontSize = 11.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
-                                Row(
-                                    modifier = Modifier
-                                        .bounceClick(0.94f) { openExternalUrl(context, link.url) }
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(colors.elev)
-                                        .border(1.dp, colors.border, RoundedCornerShape(999.dp))
-                                        .padding(horizontal = 13.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(link.ctaLabel, color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = colors.text, modifier = Modifier.size(13.dp))
+                                // The buttons sit under the text, across the whole width, so no label is squeezed or broken.
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    LinkAction(link.ctaLabel, primary = true, modifier = Modifier.weight(if (film != null) 1.5f else 1f)) {
+                                        openExternalUrl(context, link.url)
+                                    }
+                                    if (film != null) {
+                                        LinkAction("Trailer", primary = false, modifier = Modifier.weight(1f)) {
+                                            openExternalUrl(context, SearchLinks.trailer(film.name, film.year))
+                                        }
+                                        LinkAction("Reviews", primary = false, modifier = Modifier.weight(1f)) {
+                                            openExternalUrl(context, SearchLinks.reviews(film.name, film.year))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -351,19 +371,22 @@ fun CardDetailScreen(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(message, color = colors.text, fontSize = 13.sp, lineHeight = 19.sp)
-                        if (failed || item.status == ItemStatus.NEEDS_API_KEY) {
-                            Text(
-                                text = "Retry now",
-                                color = colors.onPop,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .bounceClick(0.94f) { onRetry() }
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(colors.pop)
-                                    .padding(horizontal = 18.dp, vertical = 9.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                            Icon(
+                                imageVector = if (failed) Icons.Rounded.ErrorOutline else Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = if (failed) colors.rec else colors.aiText,
+                                modifier = Modifier.size(20.dp)
                             )
+                            Text(message, color = colors.text, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (failed || item.status == ItemStatus.NEEDS_API_KEY) {
+                                StatusButton("Retry", Icons.Rounded.Refresh, filled = true) { onRetry() }
+                            }
+                            if (failed || item.status == ItemStatus.NEEDS_CONTEXT) {
+                                StatusButton("Add context", Icons.Rounded.EditNote, filled = false) { showEnrichDialog = true }
+                            }
                         }
                     }
                 }
@@ -386,7 +409,7 @@ fun CardDetailScreen(
                         Text("AI summary", color = colors.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        text = item.summary.ifBlank { "No summary yet. Tap Add Context & Re-Research below." },
+                        text = item.summary.ifBlank { "No summary yet. Tap Add context below." },
                         color = colors.text2,
                         fontSize = 13.5.sp,
                         lineHeight = 20.sp
@@ -472,29 +495,58 @@ fun CardDetailScreen(
             }
         }
 
-        // Sticky Bottom CTA: Add Context & Re-Research
+        // Sticky bottom bar: an invitation to add context, after which Snag researches the save again.
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(colors.canvas.copy(alpha = 0.94f))
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(androidx.compose.ui.graphics.Color.Transparent, colors.canvas)
+                    )
+                )
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(start = 12.dp, end = 12.dp, top = 28.dp, bottom = 10.dp)
         ) {
             Row(
                 modifier = Modifier
-                    .bounceClick(0.97f) { showEnrichDialog = true }
                     .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(colors.card)
-                    .border(1.5.dp, colors.ai, RoundedCornerShape(999.dp)),
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(colors.sheet)
+                    .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+                    .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(Icons.Rounded.Mic, contentDescription = null, tint = colors.aiText, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.size(8.dp))
-                Text("Add Context & Re-Research", color = colors.text, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                Box(
+                    modifier = Modifier.size(40.dp).clip(CircleShape).background(colors.ai.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.aiText, modifier = Modifier.size(20.dp))
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("Not quite right?", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Add context and Snag researches it again",
+                        color = colors.text2,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .bounceClick(0.95f) { showEnrichDialog = true }
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.pop)
+                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Rounded.Mic, contentDescription = null, tint = colors.onPop, modifier = Modifier.size(16.dp))
+                    Text("Add context", color = colors.onPop, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
             }
         }
     }
@@ -507,64 +559,66 @@ fun CardDetailScreen(
         AlertDialog(
             onDismissRequest = { showEnrichDialog = false },
             containerColor = colors.card,
-            title = { Text("Guide Gemini & Re-Research", color = colors.text, fontWeight = FontWeight.Bold) },
+            title = { Text("Add context", color = colors.text, fontWeight = FontWeight.ExtraBold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Voice / Text Guidance", color = colors.text2, fontSize = 12.sp)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.elev)
-                            .padding(10.dp)
-                    ) {
-                        BasicTextField(
-                            value = editGuidance,
-                            onValueChange = { editGuidance = it },
-                            textStyle = TextStyle(color = colors.text, fontSize = 13.5.sp),
-                            cursorBrush = SolidColor(colors.pop),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    Text("Meta AI Summary / Extra Text", color = colors.text2, fontSize = 12.sp)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.elev)
-                            .padding(10.dp)
-                    ) {
-                        BasicTextField(
-                            value = editSummary,
-                            onValueChange = { editSummary = it },
-                            textStyle = TextStyle(color = colors.text, fontSize = 13.sp),
-                            cursorBrush = SolidColor(colors.pop),
-                            modifier = Modifier.fillMaxWidth().height(72.dp)
-                        )
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Tell Snag what this save is really about. It reads your words, notes and pictures and researches the save again.",
+                        color = colors.text2,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                    ContextField(
+                        label = "What should Snag know?",
+                        hint = "For example: these are the films named in the reel",
+                        value = editGuidance,
+                        onChange = { editGuidance = it },
+                        minHeight = 64.dp
+                    )
+                    ContextField(
+                        label = "Pasted summary or extra text",
+                        hint = "Paste a Meta AI summary or any note",
+                        value = editSummary,
+                        onChange = { editSummary = it },
+                        minHeight = 72.dp
+                    )
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(colors.elev)
+                            .border(1.dp, colors.border, RoundedCornerShape(999.dp))
                             .clickable { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Icon(Icons.Rounded.Image, contentDescription = null, tint = colors.aiText, modifier = Modifier.size(16.dp))
                         Text(
-                            if (newImageUris.isNotEmpty()) "${newImageUris.size} new picture(s) ✓" else "Replace pictures (up to $MAX_SAVE_IMAGES)",
-                            color = colors.aiText,
+                            if (newImageUris.isNotEmpty()) "${newImageUris.size} new picture(s) added" else "Replace pictures (up to $MAX_SAVE_IMAGES)",
+                            color = colors.text,
                             fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    showEnrichDialog = false
-                    onReResearch(editGuidance, editSummary, newImageUris)
-                }) {
-                    Text("Run Gemini", color = colors.pop, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier
+                        .bounceClick(0.95f) {
+                            showEnrichDialog = false
+                            onReResearch(editGuidance, editSummary, newImageUris)
+                        }
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.pop)
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.onPop, modifier = Modifier.size(15.dp))
+                    Text("Research again", color = colors.onPop, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
@@ -576,21 +630,86 @@ fun CardDetailScreen(
     }
 }
 
+/** A labelled text box with a hint that shows while it is empty. */
 @Composable
-private fun MiniChip(text: String, onClick: () -> Unit) {
+private fun ContextField(label: String, hint: String, value: String, onChange: (String) -> Unit, minHeight: androidx.compose.ui.unit.Dp) {
     val colors = LocalVaultColors.current
-    Text(
-        text = text,
-        color = colors.text,
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = colors.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = minHeight)
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.elev)
+                .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                .padding(12.dp)
+        ) {
+            if (value.isEmpty()) {
+                Text(hint, color = colors.text2.copy(alpha = 0.7f), fontSize = 13.sp)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                textStyle = TextStyle(color = colors.text, fontSize = 13.5.sp, lineHeight = 19.sp),
+                cursorBrush = SolidColor(colors.pop),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+/** A button under a link: the main one (with an arrow) or a lighter one such as Trailer. The label is never wrapped. */
+@Composable
+private fun LinkAction(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val colors = LocalVaultColors.current
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = modifier
+            .bounceClick(0.95f) { onClick() }
+            .height(38.dp)
+            .clip(shape)
+            .background(if (primary) colors.elev else colors.card)
+            .border(1.dp, colors.border, shape)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = text,
+            color = colors.text,
+            fontSize = 12.5.sp,
+            fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        if (primary) {
+            Spacer(modifier = Modifier.size(5.dp))
+            Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = colors.text, modifier = Modifier.size(13.dp))
+        }
+    }
+}
+
+/** A button inside the "not finished" notice: filled for the main action, outlined for the other. */
+@Composable
+private fun StatusButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, filled: Boolean, onClick: () -> Unit) {
+    val colors = LocalVaultColors.current
+    val shape = RoundedCornerShape(999.dp)
+    Row(
         modifier = Modifier
-            .bounceClick(0.94f) { onClick() }
-            .clip(RoundedCornerShape(999.dp))
-            .background(colors.elev)
-            .border(1.dp, colors.border, RoundedCornerShape(999.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-    )
+            .bounceClick(0.95f) { onClick() }
+            .clip(shape)
+            .background(if (filled) colors.pop else colors.card)
+            .border(1.dp, if (filled) colors.pop else colors.border, shape)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = if (filled) colors.onPop else colors.text, modifier = Modifier.size(15.dp))
+        Text(text, color = if (filled) colors.onPop else colors.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    }
 }
 
 @Composable

@@ -123,6 +123,8 @@ class MainActivity : ComponentActivity() {
             var showQuickAddSheet by remember { mutableStateOf(false) }
             var searchRequest by remember { mutableStateOf<SearchRequest?>(null) }
             var settingsOpen by remember { mutableStateOf(false) }
+            // Home and Library hide the bottom bar while the list is being scrolled down.
+            var dockScrolledAway by remember { mutableStateOf(false) }
             var libraryKind by remember { mutableStateOf(MediaKind.MOVIE) }
             var selectedMediaId by remember { mutableStateOf<String?>(null) }
             var fetchingPictures by remember { mutableStateOf(false) }
@@ -370,7 +372,8 @@ class MainActivity : ComponentActivity() {
                                         artCache = artCache,
                                         onOpenSearch = { selectedTab = 1 },
                                         onOpenMedia = { selectedMediaId = it },
-                                        onOpenLibrary = { kind -> libraryKind = kind; selectedTab = 2 }
+                                        onOpenLibrary = { kind -> libraryKind = kind; selectedTab = 2 },
+                                        onChromeVisible = { dockScrolledAway = !it }
                                     )
                                     1 -> SearchScreen(
                                         allItems = items,
@@ -404,7 +407,8 @@ class MainActivity : ComponentActivity() {
                                             prefs.clearArtWithoutPicture()
                                             pictureRetry++
                                         },
-                                        onSelect = { selectedMediaId = it }
+                                        onSelect = { selectedMediaId = it },
+                                        onChromeVisible = { dockScrolledAway = !it }
                                     )
                                 }
                             }
@@ -413,7 +417,7 @@ class MainActivity : ComponentActivity() {
 
                     // The dock slides away when a card is open and back when you return.
                     AnimatedVisibility(
-                        visible = openedCardId == null && !settingsOpen,
+                        visible = openedCardId == null && !settingsOpen && !dockScrolledAway,
                         modifier = Modifier.align(Alignment.BottomCenter),
                         enter = slideInVertically(tween(Motion.Long, easing = Motion.Emphasized)) { it } +
                             fadeIn(tween(Motion.Medium)),
